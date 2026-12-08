@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>จอโปร วินโมโตพาร์ท</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
+iframe{position:fixed;inset:0;width:100vw;height:100vh;border:0}
+</style></head>
+<body>
+<iframe id="f" allowfullscreen></iframe>
+<script>
+// จอโปรโมชั่นหน้าร้าน: เปิดสไลด์ Google Slides เต็มจอ เล่นวนเอง
+// แก้โปรใน Google Slides ได้เลย จอนี้โหลดใหม่เองทุก 30 นาที (ไม่ต้องไปกดที่ทีวี)
+var SLIDES = 'https://docs.google.com/presentation/d/e/2PACX-1vT-7pWnPVjujtghxk832EmZq5ex2Dcm7ohmwfrLLZcdNMIXCM29ReDqvOXnXLN2x22eUDf2U_GWBlQK/embed?start=true&loop=true&delayms=15000&rm=minimal';
+var RELOAD_MIN = 30;
+document.getElementById('f').src = SLIDES + '&t=' + Date.now();
+setTimeout(function(){ location.reload(); }, RELOAD_MIN * 60000);
+</script>
+</body></html>
