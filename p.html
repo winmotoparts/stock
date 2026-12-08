@@ -3,17 +3,42 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>จอโปร วินโมโตพาร์ท</title>
 <style>
-html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:sans-serif}
 iframe{position:fixed;inset:0;width:100vw;height:100vh;border:0}
+#start{position:fixed;inset:0;z-index:9;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center}
+#go{font-size:44px;padding:24px 60px;border-radius:18px;border:0;background:#ffd400;color:#7a0010;font-weight:bold}
+#go:focus{outline:6px solid #fff}
+#start p{font-size:24px;opacity:.8;margin-top:24px}
+body.on{cursor:none}
 </style></head>
 <body>
 <iframe id="f" allowfullscreen></iframe>
+<div id="start">
+  <button id="go">กด OK เพื่อเปิดเต็มจอ</button>
+  <p>จอโปร วินโมโตพาร์ท · แก้โปรได้ใน Google Slides</p>
+</div>
 <script>
 // จอโปรโมชั่นหน้าร้าน: เปิดสไลด์ Google Slides เต็มจอ เล่นวนเอง
-// แก้โปรใน Google Slides ได้เลย จอนี้โหลดใหม่เองทุก 30 นาที (ไม่ต้องไปกดที่ทีวี)
+// แก้โปรใน Google Slides ได้เลย จอนี้โหลดสไลด์ใหม่เองทุก 30 นาที โดยไม่หลุดจากโหมดเต็มจอ
 var SLIDES = 'https://docs.google.com/presentation/d/e/2PACX-1vT-7pWnPVjujtghxk832EmZq5ex2Dcm7ohmwfrLLZcdNMIXCM29ReDqvOXnXLN2x22eUDf2U_GWBlQK/embed?start=true&loop=true&delayms=15000&rm=minimal';
 var RELOAD_MIN = 30;
-document.getElementById('f').src = SLIDES + '&t=' + Date.now();
-setTimeout(function(){ location.reload(); }, RELOAD_MIN * 60000);
+var f = document.getElementById('f');
+function loadSlides(){ f.src = SLIDES + '&t=' + Date.now(); }
+loadSlides();
+setInterval(loadSlides, RELOAD_MIN * 60000);   // โหลดเฉพาะสไลด์ใหม่ ไม่โหลดทั้งหน้า (จะได้ไม่หลุดเต็มจอ)
+
+var go = document.getElementById('go');
+go.onclick = function(){
+  document.getElementById('start').style.display = 'none';
+  document.body.className = 'on';
+  var el = document.documentElement;
+  try { (el.requestFullscreen || el.webkitRequestFullscreen || function(){}).call(el); } catch(e){}
+  try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(function(){}); } catch(e){}   // กันจอดับ
+};
+go.focus();
+// ถ้าหลุดจากเต็มจอ (เช่นมีคนกดปุ่ม Back) ให้ปุ่มกลับมา กด OK อีกครั้งได้
+document.addEventListener('fullscreenchange', function(){
+  if (!document.fullscreenElement) { document.getElementById('start').style.display = 'flex'; document.body.className = ''; go.focus(); }
+});
 </script>
 </body></html>
