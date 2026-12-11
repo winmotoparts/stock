@@ -374,7 +374,7 @@ function stepLoc(d) {
   if (!m) { toast('ตำแหน่งนี้ไม่ได้ลงท้ายด้วยตัวเลข', 'err'); return; }
   var n = parseInt(m[2], 10) + d;
   if (n < 1) { toast('นี่คือช่องแรกแล้ว', 'err'); return; }
-  var s = String(n); while (s.length < m[2].length) s = '0' + s;
+  var s = String(n); while (s.length < 2) s = '0' + s; // S1.4.1: อย่างน้อย 2 หลัก (99 ↔ 100)
   setLoc(m[1] + s);
 }
 $('btnSetLoc').onclick = function () { setLoc($('inLoc').value); };
