@@ -64,12 +64,19 @@
   #start { position:fixed; inset:0; background:#0b1220; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3vh; z-index:10; }
   #start button { font:inherit; font-size:4vh; font-weight:800; padding:2vh 4vw; border-radius:1.5vw; border:0; background:#fbbf24; color:#111; }
   #start p { font-size:2.5vh; color:#94a3b8; text-align:center; }
+  #start input { font:inherit; font-size:3.4vh; padding:1.4vh 1.5vw; border-radius:1vw; border:.3vh solid #475569; background:#111a2e; color:#fff; text-align:center; width:32vw; }
+  #keyMsg { color:#f87171; font-weight:700; }
   .empty { color:#64748b; font-size:2.6vh; text-align:center; padding:3vh 0; }
 </style>
 </head>
 <body>
 <div id="start">
   <div style="font-size:5vh;font-weight:800">📺 จอคิว วินโมโตพาร์ท</div>
+  <div id="keyBox" style="display:none;text-align:center">
+    <p id="keyMsg"></p>
+    <input id="keyIn" type="password" placeholder="🔑 รหัสหน้าเว็บ" autocomplete="off">
+    <p>ใส่ครั้งเดียว เครื่องนี้จะจำไว้ (ถามรหัสจากหัวหน้า)</p>
+  </div>
   <button id="go">กด OK เพื่อเริ่ม (เปิดเสียง)</button>
   <p>เบราว์เซอร์ต้องให้กดหนึ่งครั้งก่อนถึงจะเล่นเสียงได้<br>ลิงก์: ?view=back = หลังร้าน · ?view=front = หน้าร้าน</p>
 </div>
@@ -82,7 +89,7 @@
 <script>
 // ====== ตั้งค่า (ใช้ค่าเดียวกับ pick.html) ======
 const API_URL = 'https://script.google.com/macros/s/AKfycbwSApgfF0Xwd7N7d7OXpuo1vmt2bUrnCDIk5pk47I2JytdtNDcJjlM8euroAZUXN7AJJQ/exec';
-const KEY = 'win-pick-2569';
+// รหัสหน้าเว็บ (PICK_KEY) ไม่เก็บในไฟล์นี้แล้ว — เปิดครั้งแรกใส่ที่หน้าเริ่ม แล้วเครื่องจำไว้ (ใช้ร่วมกับ pick.html ในเครื่องเดียวกัน)
 const REFRESH_SEC = 15;                                   // ดึงข้อมูลใหม่ทุกกี่วินาที
 const CALL_TYPES = ['retail', 'tech', 'later', 'other'];  // หน้าร้าน: ประเภทที่ "ประกาศเรียก" เมื่อแพ็คเสร็จ (ลูกค้ามารับเอง) — ประเภทอื่นแค่ขึ้นจอ ไม่เรียก
 const READY_HIDE_MIN = 30;                                // หน้าร้าน: "พร้อมรับ" ค้างบนจอเกินกี่นาที ย้ายออกจากจอ (สถานะในระบบยังไม่ปิด)
@@ -110,6 +117,12 @@ function custShort(n) {
   const w = n.split(/\s+/);
   if (w.length > 1) return w[0] + ' ' + Array.from(w[1])[0] + '.';
   const a = Array.from(n); return a.length > 9 ? a.slice(0, 8).join('') + '…' : n;
+}
+function getKey() { try { return localStorage.getItem('pickKey') || ''; } catch (e) { return ''; } }
+function setKey(k) { try { k ? localStorage.setItem('pickKey', k) : localStorage.removeItem('pickKey'); } catch (e) {} }
+function askKey(msg) {   // แสดงหน้าเริ่มพร้อมช่องใส่รหัส
+  $('keyMsg').textContent = msg || ''; $('keyBox').style.display = 'block'; $('start').style.display = 'flex';
+  setTimeout(() => $('keyIn').focus(), 50);
 }
 let simple = false, heavyMin = 10, lunch = null, board = [], slowMin = 15, first = true, seenPacked = {}, seenLate = {}, audio = null, failCount = 0;
 
@@ -154,9 +167,15 @@ function nextCall() {
 // ---------- ดึงข้อมูล ----------
 async function load() {
   if (/ตรงนี้/.test(API_URL)) { $('net').textContent = 'ยังไม่ได้ใส่ลิงก์ API_URL ใน queue.html'; $('net').className = 'bad'; return; }
+  const key = getKey();
+  if (!key) { $('net').textContent = '🔑 ยังไม่ได้ใส่รหัสหน้าเว็บ'; $('net').className = 'bad'; return; }
   try {
-    const res = await fetch(API_URL + '?api=board&key=' + encodeURIComponent(KEY) + '&t=' + Date.now());
+    const res = await fetch(API_URL + '?api=board&key=' + encodeURIComponent(key) + '&t=' + Date.now());
     const r = await res.json();
+    if (!r.ok && /รหัสหน้าเว็บ/.test(r.err || '')) {   // รหัสผิด/หัวหน้าเปลี่ยนรหัส → ลบแล้วถามใหม่
+      setKey(''); $('net').textContent = '🔑 รหัสหน้าเว็บไม่ถูกต้อง'; $('net').className = 'bad';
+      askKey('รหัสหน้าเว็บไม่ถูกต้อง หรือหัวหน้าเปลี่ยนรหัสแล้ว'); return;
+    }
     if (!r.ok) throw new Error(r.err || 'error');
     board = r.board; slowMin = r.slow || 15; failCount = 0; lunch = r.lunch || null; simple = !!r.simple; heavyMin = r.heavyMin || 10;
     $('net').textContent = 'อัปเดต ' + hm(Date.now()); $('net').className = '';
@@ -275,12 +294,18 @@ function tick() { const d = new Date(); $('clock').textContent = hm(d.getTime())
 
 $('title').textContent = VIEW === 'front' ? '📢 คิวรับสินค้า · วินโมโตพาร์ท' : '📦 คิวจัดสินค้า · หลังร้าน';
 $('go').onclick = () => {
+  if ($('keyBox').style.display !== 'none') {
+    const k = $('keyIn').value.trim();
+    if (!k) { $('keyMsg').textContent = 'ใส่รหัสหน้าเว็บก่อน'; $('keyIn').focus(); return; }
+    setKey(k); $('keyIn').value = ''; $('keyBox').style.display = 'none'; load();
+  }
   $('start').style.display = 'none'; chime(1);
   try { speechSynthesis.getVoices(); } catch (e) {}
   try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
   try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}   // กันจอดับ (ถ้าเบราว์เซอร์รองรับ)
 };
-$('go').focus();
+$('keyIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
+if (!getKey()) askKey(); else $('go').focus();
 setInterval(tick, 1000); tick();
 load(); setInterval(load, REFRESH_SEC * 1000);
 setInterval(render, 30000);                                     // อัปเดตนาทีที่รอ แม้ข้อมูลไม่เปลี่ยน
