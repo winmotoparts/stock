@@ -109,10 +109,10 @@
 <div id="toast"></div>
 
 <script>
-// ====== ตั้งค่า (แก้ 2 บรรทัดนี้) ======
+// ====== ตั้งค่า ======
 const API_URL = 'https://script.google.com/macros/s/AKfycbwSApgfF0Xwd7N7d7OXpuo1vmt2bUrnCDIk5pk47I2JytdtNDcJjlM8euroAZUXN7AJJQ/exec';
-const KEY = 'win-pick-2569';   // ต้องตรงกับ PICK_KEY ในโค้ดบอท
-// =====================================
+// รหัสหน้าเว็บ (PICK_KEY) ไม่เก็บในไฟล์นี้แล้ว — เปิดหน้าเว็บครั้งแรก ระบบจะถามรหัส แล้วเครื่องจำไว้เอง
+// =====================
 
 const LABEL = { undo:'↩️ กดผิด ย้อนกลับเข้าคิว', next:'▶️ รับบิลถัดไป', heavy:'💪 ของหนัก ส่งต่อ', queue:'📥 ส่งเข้าคิวจัด', front:'🏁 จบที่หน้าร้าน', take:'▶️ รับจัด', picked:'✅ จัดเสร็จ', packed:'📦 แพ็คแล้ว', ship:'🚚 ส่งแล้ว', short:'⚠️ ของขาด', redo:'🔁 จัดผิด' };
 const METHODS = ['รถร้าน', 'ขนส่ง', 'รถประจำทาง', 'รับเอง'];
@@ -138,8 +138,10 @@ function openDevice() {
     '<button class="big" id="devShared" style="margin-top:12px;background:#374151">👥 เครื่องกลาง (หลายคนใช้ · แตะชื่อทุกครั้ง)</button>' +
     '<h2 style="margin-top:16px">หรือ มือถือของฉัน — ฉันคือ…</h2><div class="names">' +
     staff.map(s => '<button data-me="' + s.uid + '"' + (s.uid === myUid() ? ' class="last"' : '') + '>' + esc(s.name) + (s.heavy ? ' 💪' : '') + '</button>').join('') + '</div>' +
-    '<div class="hint">มือถือส่วนตัว: กดปุ่มแล้วบันทึกเป็นชื่อนี้ทันที ไม่ต้องแตะชื่อ · ห้ามให้คนอื่นใช้แทน</div>';
+    '<div class="hint">มือถือส่วนตัว: กดปุ่มแล้วบันทึกเป็นชื่อนี้ทันที ไม่ต้องแตะชื่อ · ห้ามให้คนอื่นใช้แทน</div>' +
+    '<button class="ghost" id="keyBtn" style="width:100%;margin-top:14px">🔑 ' + (getKey(false) ? 'เปลี่ยนรหัสหน้าเว็บ' : 'ใส่รหัสหน้าเว็บ') + '</button>';
   $('modal').classList.add('show'); $('xBtn').onclick = closeModal;
+  $('keyBtn').onclick = () => { resetKey(); closeModal(); if (getKey()) location.reload(); };
   $('devShared').onclick = () => { store.set('dev', 'shared'); renderWho(); closeModal(); toast('ตั้งเป็นเครื่องกลางแล้ว'); };
   $('sheet').querySelectorAll('[data-me]').forEach(el => el.onclick = () => { store.set('dev', 'me:' + el.dataset.me); renderWho(); closeModal(); toast('เครื่องนี้เป็นของ ' + me().name); });
 }
@@ -161,11 +163,30 @@ function lbl(a, b) {
 function qLabel(b) { return String((b && b.bill) || '').replace(/\D/g, '').slice(-4); }
 function shortBill(b) { return String(b || '').replace(/^SO\d{4}-0*/, ''); }
 
+// รหัสหน้าเว็บ: ถามครั้งแรกครั้งเดียว แล้วเก็บในเครื่องนี้ · รหัสผิด = ลบทิ้งแล้วถามใหม่
+function getKey(ask) {
+  let k = store.get('pickKey', '');
+  if (!k && ask !== false) {
+    k = (prompt('🔑 ใส่รหัสหน้าเว็บ (ถามหัวหน้า)\nใส่ครั้งเดียว เครื่องนี้จะจำไว้') || '').trim();
+    if (k) store.set('pickKey', k);
+  }
+  return k;
+}
+let keyAsked = false;   // ถามซ้ำแค่ครั้งเดียวต่อการเปิดหน้า (กันถามรัวตอนหลายคำขอผิดพร้อมกัน)
+function resetKey() { try { localStorage.removeItem('pickKey'); } catch (e) {} }
 async function api(params) {
   if (/ตรงนี้/.test(API_URL)) { toast('ยังไม่ได้ใส่ลิงก์ API_URL ใน pick.html', true); throw new Error('no url'); }
-  const q = new URLSearchParams(Object.assign({ key: KEY }, params));
+  const key = getKey();
+  if (!key) { toast('ยังไม่ได้ใส่รหัสหน้าเว็บ — แตะ 👤 แล้วกด 🔑 ใส่รหัส', true); throw new Error('no url'); }
+  const q = new URLSearchParams(Object.assign({ key: key }, params));
   const res = await fetch(API_URL + '?' + q.toString());
-  return res.json();
+  const r = await res.json();
+  if (r && !r.ok && /รหัสหน้าเว็บ/.test(r.err || '')) {   // รหัสผิด/ถูกเปลี่ยน: ลบรหัสในเครื่อง ครั้งหน้าถามใหม่
+    resetKey();
+    if (!keyAsked) { keyAsked = true; alert('🔑 รหัสหน้าเว็บไม่ถูกต้อง หรือหัวหน้าเปลี่ยนรหัสแล้ว'); if (getKey()) { location.reload(); throw new Error('no url'); } }
+    toast('🔑 รหัสหน้าเว็บไม่ถูกต้อง — แตะ 👤 แล้วกด 🔑 ใส่รหัสใหม่', true); throw new Error('no url');
+  }
+  return r;
 }
 
 function setStation(s) {
@@ -423,6 +444,8 @@ $('nextBtn').onclick = () => { current = null; openAction('next'); };
 (async function init() {
   setStation(station);
   try { const r = await api({ api: 'staff' }); if (r.ok) staff = r.staff; else toast(r.err, true); } catch (e) {}
+  // v11.0.2: รหัสพนักงานเปลี่ยนรูปแบบ → มือถือส่วนตัวที่จำชื่อแบบเก่าไว้ ให้เลือกชื่อใหม่ 1 ครั้ง
+  if (staff.length && myUid() && !me()) store.set('dev', '');
   renderWho(); if (!store.get('dev', '') && staff.length) openDevice();   // ครั้งแรก: ถามว่าเครื่องนี้ของใคร
   loadBoard(); setInterval(loadBoard, 20000);
   if (store.get('cam', '') === '1') toggleCam();
