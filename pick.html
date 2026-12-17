@@ -137,7 +137,8 @@ function tyBadge(b) { const t = b.type; return (b.heavy ? '<span class="hv">💪
 (function () {
   const m = /[#&]t=(\w+)/.exec(location.hash || '');
   // ไม่ลบรหัสออกจากลิงก์ — ถ้าเปิดในไลน์แล้วกด "เปิดในเบราว์เซอร์" รหัสต้องติดไปด้วย · เพิ่มลงหน้าจอโฮมก็จำรหัสไว้ในลิงก์
-  if (m && m[1] !== store.get('devTok', '')) { store.set('devTok', m[1]); store.set('dev', ''); }
+  // ลิงก์ที่ถูกยกเลิกแล้ว (เช่น ไอคอนหน้าจอโฮมที่ทำจากลิงก์เก่า) ไม่เอากลับมาใช้อีก กันเด้งวน
+  if (m && m[1] !== store.get('devTok', '') && m[1] !== store.get('devBadTok', '')) { store.set('devTok', m[1]); store.set('dev', ''); }
   // v11.1.2: ลิงก์ iPad/เครื่องกลางจากหัวหน้า (#k=รหัส) → จำรหัสไว้ ไม่ต้องพิมพ์ แล้วลบรหัสออกจากแถบลิงก์
   const k = /[#&]k=([^&]+)/.exec(location.hash || '');
   if (k) { try { store.set('pickKey', decodeURIComponent(k[1]).trim()); } catch (e) {} try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
@@ -214,7 +215,7 @@ async function api(params) {
   if (/ตรงนี้/.test(API_URL)) { toast('ยังไม่ได้ใส่ลิงก์ API_URL ใน pick.html', true); throw new Error('no url'); }
   if (devTok()) {   // v11.1: มือถือที่มีลิงก์ส่วนตัว ไม่ต้องใช้รหัสหน้าเว็บ
     const rd = await (await fetch(API_URL + '?' + new URLSearchParams(Object.assign({ dev: devTok() }, params)).toString())).json();
-    if (rd && rd.devBad) { try { localStorage.removeItem('devTok'); } catch (e) {} store.set('dev', ''); alert(rd.err); location.replace(location.pathname); throw new Error('no url'); }
+    if (rd && rd.devBad) { store.set('devBadTok', devTok()); try { localStorage.removeItem('devTok'); } catch (e) {} store.set('dev', ''); alert(rd.err); location.replace(location.pathname); throw new Error('no url'); }
     return rd;
   }
   const key = getKey();
