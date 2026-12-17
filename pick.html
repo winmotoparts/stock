@@ -133,10 +133,39 @@ function hm(t) { if (!t) return ''; const d = new Date(t); return String(d.getHo
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c])); }
 function tyBadge(b) { const t = b.type; return (b.heavy ? '<span class="hv">💪</span>' : '') + (t ? '<span class="ty ty' + t.lvl + '">' + t.icon + ' ' + esc(t.label) + '</span>' : ''); }
 // ---------- เครื่องนี้ของใคร: 'me:<uid>' = มือถือส่วนตัว (ไม่ต้องแตะชื่อ) · 'shared' = เครื่องกลาง (แตะชื่อทุกครั้ง) ----------
+// v11.1: ลิงก์ส่วนตัวจาก LINE (pick.html#t=รหัส) → เครื่องนี้ผูกกับเจ้าของลิงก์ งานที่กดบันทึกเป็นชื่อเจ้าของเสมอ
+(function () {
+  const m = /[#&]t=(\w+)/.exec(location.hash || '');
+  if (m) { store.set('devTok', m[1]); store.set('dev', ''); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+})();
+let VERIFY = false;   // หัวหน้าเปิด "ยืนยันตัวตน" แล้ว → เครื่องที่ไม่มีลิงก์ สแกนดู + ส่งเข้าคิวได้อย่างเดียว
+function devTok() { return store.get('devTok', ''); }
+function locked() { return VERIFY && !devTok(); }
 function myUid() { const d = store.get('dev', ''); return d.indexOf('me:') === 0 ? d.slice(3) : ''; }
 function me() { return staff.find(s => s.uid === myUid()); }
 function renderWho() { const m = me(); $('whoBtn').textContent = m ? '👤 ' + m.name : store.get('dev', '') === 'shared' ? '👥 เครื่องกลาง' : '👤 ตั้งค่า'; }
 function openDevice() {
+  if (devTok()) {   // v11.1: เครื่องที่ผูกกับลิงก์ส่วนตัว
+    const m = me();
+    $('sheet').innerHTML = '<div class="row" style="justify-content:space-between"><h2 style="margin:0">มือถือของฉัน</h2><button class="ghost" id="xBtn">✕</button></div>' +
+      '<div class="meta" style="font-size:17px">🔐 เครื่องนี้ผูกกับ <b>' + esc(m ? m.name : '…') + '</b> (ลิงก์จาก LINE)<br>งานที่กดจากเครื่องนี้ บันทึกเป็นชื่อนี้เสมอ</div>' +
+      '<div class="hint">ห้ามให้คนอื่นใช้แทน · เปลี่ยนเครื่อง: พิมพ์ "ลิงก์จัดของ" ในแชทบอทแล้วเปิดลิงก์ใหม่ในเครื่องใหม่</div>' +
+      '<button class="ghost" id="unBtn" style="width:100%;margin-top:14px;color:#b91c1c">ยกเลิกการผูกเครื่องนี้</button>';
+    $('modal').classList.add('show'); $('xBtn').onclick = closeModal;
+    $('unBtn').onclick = () => { if (confirm('ยกเลิกการผูกเครื่องนี้?\n(ต้องเปิดลิงก์จาก LINE ใหม่ถึงจะกดงานในชื่อตัวเองได้)')) { try { localStorage.removeItem('devTok'); } catch (e) {} store.set('dev', ''); location.reload(); } };
+    return;
+  }
+  if (VERIFY) {   // v11.1: เปิดยืนยันตัวตนแล้ว เลือกชื่อเองไม่ได้ ต้องใช้ลิงก์ส่วนตัว
+    $('sheet').innerHTML = '<div class="row" style="justify-content:space-between"><h2 style="margin:0">เครื่องนี้ใช้ยังไง?</h2><button class="ghost" id="xBtn">✕</button></div>' +
+      '<button class="big" id="devShared" style="margin-top:12px;background:#374151">👥 เครื่องกลาง / iPad (สแกนดูบิล · ส่งเข้าคิว)</button>' +
+      '<h2 style="margin-top:16px">มือถือของฉัน</h2>' +
+      '<div class="meta" style="font-size:16px">🔒 พิมพ์ <b>ลิงก์จัดของ</b> ในแชทส่วนตัวกับบอท แล้วเปิดลิงก์ที่ได้ในมือถือของคุณ (Safari / Chrome)</div>' +
+      '<button class="ghost" id="keyBtn" style="width:100%;margin-top:14px">🔑 ' + (getKey(false) ? 'เปลี่ยนรหัสหน้าเว็บ' : 'ใส่รหัสหน้าเว็บ') + '</button>';
+    $('modal').classList.add('show'); $('xBtn').onclick = closeModal;
+    $('keyBtn').onclick = () => { resetKey(); closeModal(); if (getKey()) location.reload(); };
+    $('devShared').onclick = () => { store.set('dev', 'shared'); renderWho(); closeModal(); toast('ตั้งเป็นเครื่องกลางแล้ว'); };
+    return;
+  }
   $('sheet').innerHTML = '<div class="row" style="justify-content:space-between"><h2 style="margin:0">เครื่องนี้ใช้ยังไง?</h2><button class="ghost" id="xBtn">✕</button></div>' +
     '<button class="big" id="devShared" style="margin-top:12px;background:#374151">👥 เครื่องกลาง (หลายคนใช้ · แตะชื่อทุกครั้ง)</button>' +
     '<h2 style="margin-top:16px">หรือ มือถือของฉัน — ฉันคือ…</h2><div class="names">' +
@@ -179,6 +208,11 @@ let keyAsked = false;   // ถามซ้ำแค่ครั้งเดี�
 function resetKey() { try { localStorage.removeItem('pickKey'); } catch (e) {} }
 async function api(params) {
   if (/ตรงนี้/.test(API_URL)) { toast('ยังไม่ได้ใส่ลิงก์ API_URL ใน pick.html', true); throw new Error('no url'); }
+  if (devTok()) {   // v11.1: มือถือที่มีลิงก์ส่วนตัว ไม่ต้องใช้รหัสหน้าเว็บ
+    const rd = await (await fetch(API_URL + '?' + new URLSearchParams(Object.assign({ dev: devTok() }, params)).toString())).json();
+    if (rd && rd.devBad) { try { localStorage.removeItem('devTok'); } catch (e) {} store.set('dev', ''); alert(rd.err); location.reload(); throw new Error('no url'); }
+    return rd;
+  }
   const key = getKey();
   if (!key) { toast('ยังไม่ได้ใส่รหัสหน้าเว็บ — แตะ 👤 แล้วกด 🔑 ใส่รหัส', true); throw new Error('no url'); }
   const q = new URLSearchParams(Object.assign({ key: key }, params));
@@ -289,11 +323,13 @@ function renderCard(b) {
     : b.status === 'จัดเสร็จ' ? ['front', 'packed', 'redo']                              // ลูกค้ารีบ: หน้าร้านเช็คเองแล้วส่งมอบ
     : (b.acts || []).includes('queue') ? ['queue', 'front']                             // บิลใหม่: หน้าร้านเลือกแค่ เข้าคิว / จบหน้าร้าน (กันกดจัดเสร็จผิด)
     : ['take', 'picked', 'short', 'packed', 'front', 'heavy'];                          // คนจัด: ปุ่มหลักคือ รับจัด / จัดเสร็จ
-  const acts = order.filter(a => (b.acts || []).includes(a));
+  let acts = order.filter(a => (b.acts || []).includes(a));
   if (station === 'front' && (b.acts || []).includes('ship') && !acts.includes('ship')) acts.unshift('ship');
+  const lock = locked(), hidden = lock && acts.some(a => a !== 'queue');
+  if (lock) acts = acts.filter(a => a === 'queue');   // v11.1: เครื่องกลาง/iPad ส่งเข้าคิวได้อย่างเดียว
   const pair = acts[0] === 'queue' && acts[1] === 'front';   // หน้าร้าน: 2 ปุ่มใหญ่คู่กัน ให้พนักงานขายเลือก
   // หน้าร้าน + ลูกค้ามารับเอง: ปุ่มเดียวจบ ใช้ชื่อคนกดล่าสุด
-  const quickUid = station === 'front' && acts[0] === 'ship' && b.method === 'รับเอง' ? store.get('last_front_ship', '') : '';
+  const quickUid = !lock && station === 'front' && acts[0] === 'ship' && b.method === 'รับเอง' ? store.get('last_front_ship', '') : '';
   const quickS = staff.find(s => s.uid === quickUid);
   $('card').innerHTML =
     '<div class="row" style="justify-content:space-between;align-items:flex-start">' +
@@ -308,6 +344,7 @@ function renderCard(b) {
     (quickS ? '<div class="acts"><button class="big recv main" id="quick">✅ ลูกค้ารับแล้ว<br><span style="font-size:15px;font-weight:600">โดย ⭐ ' + esc(quickS.name) + '</span></button>' +
       '<button class="ghost" id="quickOther" style="grid-column:1/-1">เปลี่ยนชื่อคนส่งของ</button></div>' :
      acts.length ? '<div class="acts">' + acts.map((a, i) => '<button class="big ' + a + (a === 'ship' && b.method === 'รับเอง' ? ' recv' : '') + (pair && i < 2 ? ' two' : i === 0 ? ' main' : '') + '" data-a="' + a + '">' + lbl(a, b) + '</button>').join('') + '</div>'
+      : hidden ? '<div class="meta">🔒 กดงานบิลนี้ได้จากมือถือของตัวเอง (ลิงก์จาก LINE: พิมพ์ "ลิงก์จัดของ" ในแชทบอท)</div>'
       : '<div class="meta">✅ บิลนี้ปิดแล้ว</div>');
   if (station === 'front' && (b.acts || []).includes('queue')) {   // ติดป้ายของหนักตอนส่งเข้าคิว
     heavyFlag = false;
@@ -316,7 +353,7 @@ function renderCard(b) {
     $('card').appendChild(t);
   }
   $('card').querySelectorAll('[data-a]').forEach(el => el.onclick = () => el.dataset.a === 'queue' ? submit('queue', '') : openAction(el.dataset.a));
-  if (b.undo) {
+  if (b.undo && !lock) {
     const u = document.createElement('button'); u.className = 'ghost'; u.style.cssText = 'width:100%;margin-top:10px;color:#b91c1c';
     u.textContent = LABEL.undo; u.onclick = () => { if (confirm('ย้อนบิล ' + (qLabel(b)) + ' กลับเป็น "รอจัด"?\n(ล้างชื่อคนจัด/เช็ค/ส่ง ของบิลนี้)')) openAction('undo'); };
     $('card').appendChild(u);
@@ -433,7 +470,7 @@ function renderBoard() {
   const waitChk = board.filter(b => b.status === 'จัดเสร็จ' && (b.acts || []).includes('front')).sort((x, y) => (x.picked || 0) - (y.picked || 0));
   const ready = waitChk.concat(board.filter(b => b.status === 'แพ็คแล้ว').sort((x, y) => ((y.method === 'รับเอง') - (x.method === 'รับเอง')) || (x.packed || 0) - (y.packed || 0)));
   $('readyBox').style.display = station === 'front' ? 'block' : 'none';
-  $('nextBox').style.display = station === 'front' ? 'block' : 'none';
+  $('nextBox').style.display = station === 'front' && !locked() ? 'block' : 'none';
   $('ready').innerHTML = ready.length ? ready.map(b => '<button class="tile' + (mins(b.packed) >= 30 ? ' old' : '') + '" data-b="' + esc(b.bill) + '"><b>' + esc(qLabel(b)) + '</b>' +
     '<span>' + (b.cust ? esc(b.cust) : (b.type ? b.type.icon + ' ' + esc(b.type.label) : '')) + '</span><span>' + (b.status === 'จัดเสร็จ' ? '🔍 รอเช็ค · จัด ' + hm(b.picked) : 'แพ็ค ' + hm(b.packed)) + '</span></button>').join('') : '<div class="hint">ยังไม่มีบิลพร้อมรับ</div>';
   document.querySelectorAll('#board [data-b], #ready [data-b]').forEach(el => el.onclick = () => { lastCode = ''; onCode(el.dataset.b); window.scrollTo({ top: 0, behavior: 'smooth' }); });
@@ -456,7 +493,9 @@ $('nextBtn').onclick = () => { current = null; openAction('next'); };
 
 (async function init() {
   setStation(station);
-  try { const r = await api({ api: 'staff' }); if (r.ok) staff = r.staff; else toast(r.err, true); } catch (e) {}
+  try { const r = await api({ api: 'staff' }); if (r.ok) { staff = r.staff; VERIFY = !!r.verify; if (r.me) store.set('dev', 'me:' + r.me); } else toast(r.err, true); } catch (e) {}
+  renderBoard();
+  if (VERIFY && !devTok() && myUid()) store.set('dev', 'shared');   // v11.1: เปิดยืนยันตัวตนแล้ว ชื่อที่เลือกเองไว้ใช้ไม่ได้ → เป็นเครื่องกลาง
   // v11.0.2: รหัสพนักงานเปลี่ยนรูปแบบ → มือถือส่วนตัวที่จำชื่อแบบเก่าไว้ ให้เลือกชื่อใหม่ 1 ครั้ง
   if (staff.length && myUid() && !me()) store.set('dev', '');
   renderWho(); if (!store.get('dev', '') && staff.length) openDevice();   // ครั้งแรก: ถามว่าเครื่องนี้ของใคร
