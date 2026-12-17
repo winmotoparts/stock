@@ -297,7 +297,8 @@ $('go').onclick = () => {
   if ($('keyBox').style.display !== 'none') {
     const k = $('keyIn').value.trim();
     if (!k) { $('keyMsg').textContent = 'ใส่รหัสหน้าเว็บก่อน'; $('keyIn').focus(); return; }
-    setKey(k); $('keyIn').value = ''; $('keyBox').style.display = 'none'; load();
+    // ใส่รหัสแล้วรีโหลด 1 ครั้ง: คีย์บอร์ดบนจอทำให้จอย่อ (ขนาดคิดตามความสูงจอ) → โหลดใหม่ให้กลับเต็มจอ (รหัสจำไว้แล้ว ไม่ถามอีก)
+    setKey(k); $('keyIn').value = ''; $('keyIn').blur(); location.reload(); return;
   }
   $('start').style.display = 'none'; chime(1);
   try { speechSynthesis.getVoices(); } catch (e) {}
@@ -305,6 +306,9 @@ $('go').onclick = () => {
   try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => {}); } catch (e) {}   // กันจอดับ (ถ้าเบราว์เซอร์รองรับ)
 };
 $('keyIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
+// v11.1.2: ลิงก์จากหัวหน้า (#k=รหัส) → จำรหัสไว้ ไม่ต้องพิมพ์ด้วยรีโมต แล้วลบรหัสออกจากแถบลิงก์
+(function () { const k = /[#&]k=([^&]+)/.exec(location.hash || ''); if (!k) return;
+  try { setKey(decodeURIComponent(k[1]).trim()); } catch (e) {} try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} })();
 if (!getKey()) askKey(); else $('go').focus();
 setInterval(tick, 1000); tick();
 load(); setInterval(load, REFRESH_SEC * 1000);

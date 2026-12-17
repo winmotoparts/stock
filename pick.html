@@ -138,6 +138,9 @@ function tyBadge(b) { const t = b.type; return (b.heavy ? '<span class="hv">💪
   const m = /[#&]t=(\w+)/.exec(location.hash || '');
   // ไม่ลบรหัสออกจากลิงก์ — ถ้าเปิดในไลน์แล้วกด "เปิดในเบราว์เซอร์" รหัสต้องติดไปด้วย · เพิ่มลงหน้าจอโฮมก็จำรหัสไว้ในลิงก์
   if (m && m[1] !== store.get('devTok', '')) { store.set('devTok', m[1]); store.set('dev', ''); }
+  // v11.1.2: ลิงก์ iPad/เครื่องกลางจากหัวหน้า (#k=รหัส) → จำรหัสไว้ ไม่ต้องพิมพ์ แล้วลบรหัสออกจากแถบลิงก์
+  const k = /[#&]k=([^&]+)/.exec(location.hash || '');
+  if (k) { try { store.set('pickKey', decodeURIComponent(k[1]).trim()); } catch (e) {} try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
 })();
 let VERIFY = false;   // หัวหน้าเปิด "ยืนยันตัวตน" แล้ว → เครื่องที่ไม่มีลิงก์ สแกนดู + ส่งเข้าคิวได้อย่างเดียว
 function devTok() { return store.get('devTok', ''); }
