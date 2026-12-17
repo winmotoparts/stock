@@ -136,7 +136,8 @@ function tyBadge(b) { const t = b.type; return (b.heavy ? '<span class="hv">💪
 // v11.1: ลิงก์ส่วนตัวจาก LINE (pick.html#t=รหัส) → เครื่องนี้ผูกกับเจ้าของลิงก์ งานที่กดบันทึกเป็นชื่อเจ้าของเสมอ
 (function () {
   const m = /[#&]t=(\w+)/.exec(location.hash || '');
-  if (m) { store.set('devTok', m[1]); store.set('dev', ''); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+  // ไม่ลบรหัสออกจากลิงก์ — ถ้าเปิดในไลน์แล้วกด "เปิดในเบราว์เซอร์" รหัสต้องติดไปด้วย · เพิ่มลงหน้าจอโฮมก็จำรหัสไว้ในลิงก์
+  if (m && m[1] !== store.get('devTok', '')) { store.set('devTok', m[1]); store.set('dev', ''); }
 })();
 let VERIFY = false;   // หัวหน้าเปิด "ยืนยันตัวตน" แล้ว → เครื่องที่ไม่มีลิงก์ สแกนดู + ส่งเข้าคิวได้อย่างเดียว
 function devTok() { return store.get('devTok', ''); }
@@ -152,7 +153,7 @@ function openDevice() {
       '<div class="hint">ห้ามให้คนอื่นใช้แทน · เปลี่ยนเครื่อง: พิมพ์ "ลิงก์จัดของ" ในแชทบอทแล้วเปิดลิงก์ใหม่ในเครื่องใหม่</div>' +
       '<button class="ghost" id="unBtn" style="width:100%;margin-top:14px;color:#b91c1c">ยกเลิกการผูกเครื่องนี้</button>';
     $('modal').classList.add('show'); $('xBtn').onclick = closeModal;
-    $('unBtn').onclick = () => { if (confirm('ยกเลิกการผูกเครื่องนี้?\n(ต้องเปิดลิงก์จาก LINE ใหม่ถึงจะกดงานในชื่อตัวเองได้)')) { try { localStorage.removeItem('devTok'); } catch (e) {} store.set('dev', ''); location.reload(); } };
+    $('unBtn').onclick = () => { if (confirm('ยกเลิกการผูกเครื่องนี้?\n(ต้องเปิดลิงก์จาก LINE ใหม่ถึงจะกดงานในชื่อตัวเองได้)')) { try { localStorage.removeItem('devTok'); } catch (e) {} store.set('dev', ''); location.replace(location.pathname); } };
     return;
   }
   if (VERIFY) {   // v11.1: เปิดยืนยันตัวตนแล้ว เลือกชื่อเองไม่ได้ ต้องใช้ลิงก์ส่วนตัว
@@ -210,7 +211,7 @@ async function api(params) {
   if (/ตรงนี้/.test(API_URL)) { toast('ยังไม่ได้ใส่ลิงก์ API_URL ใน pick.html', true); throw new Error('no url'); }
   if (devTok()) {   // v11.1: มือถือที่มีลิงก์ส่วนตัว ไม่ต้องใช้รหัสหน้าเว็บ
     const rd = await (await fetch(API_URL + '?' + new URLSearchParams(Object.assign({ dev: devTok() }, params)).toString())).json();
-    if (rd && rd.devBad) { try { localStorage.removeItem('devTok'); } catch (e) {} store.set('dev', ''); alert(rd.err); location.reload(); throw new Error('no url'); }
+    if (rd && rd.devBad) { try { localStorage.removeItem('devTok'); } catch (e) {} store.set('dev', ''); alert(rd.err); location.replace(location.pathname); throw new Error('no url'); }
     return rd;
   }
   const key = getKey();
