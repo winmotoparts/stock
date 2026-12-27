@@ -28,7 +28,14 @@
   button.ghost { border:2px solid var(--line); background:#fff; color:var(--ink); border-radius:10px; padding:10px 14px; font:inherit; font-weight:600; }
   .acts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
   .acts .main { grid-column:1 / -1; font-size:22px; padding:20px; }
-  button.big.queue{background:#334155} button.big.front{background:#c2410c} button.big.take{background:var(--pri)} button.big.picked{background:#0e7490} button.big.packed{background:var(--ok)} button.big.ship{background:#7c3aed} button.big.short{background:var(--warn)} button.big.redo{background:var(--bad)}
+  button.big.queue{background:#334155} button.big.front{background:#c2410c} button.big.take{background:var(--pri)} button.big.picked{background:#0e7490} button.big.packed{background:var(--ok)} button.big.ship{background:#7c3aed} button.big.short{background:var(--warn)} button.big.redo{background:var(--bad)} button.big.handover{background:#0f766e}
+  .tick { display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); font-size:18px; }
+  .tick .lb { flex:1; font-weight:700; } .tick .lb small { color:var(--mute); font-weight:400; }
+  .tick button { width:52px; height:52px; border-radius:12px; border:2px solid var(--line); background:#fff; font-size:24px; font-weight:800; }
+  .tick .n { min-width:76px; text-align:center; font-size:22px; font-weight:800; } .tick.ok .n { color:var(--ok); } .tick.bad .n { color:var(--bad); }
+  .pics { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; } .pics div { width:84px; height:84px; border-radius:10px; background:#e2e8f0 center/cover; position:relative; }
+  .pics span { position:absolute; right:4px; bottom:4px; background:#fff; border-radius:99px; padding:0 6px; font-size:14px; font-weight:800; }
+  .hohead { background:#f0fdfa; border:2px solid #99f6e4; border-radius:12px; padding:10px 12px; margin:8px 0; font-size:17px; }
   .q { font-size:56px; font-weight:700; line-height:1; }
   .bill { font-size:20px; font-weight:600; }
   .chip { display:inline-block; padding:4px 12px; border-radius:999px; font-weight:700; font-size:16px; background:#e5e7eb; }
@@ -117,10 +124,14 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwSApgfF0Xwd7N7d7OXpuo1
 // รหัสหน้าเว็บ (PICK_KEY) ไม่เก็บในไฟล์นี้แล้ว — เปิดหน้าเว็บครั้งแรก ระบบจะถามรหัส แล้วเครื่องจำไว้เอง
 // =====================
 
-const LABEL = { undo:'↩️ กดผิด ย้อนกลับเข้าคิว', next:'▶️ รับบิลถัดไป', heavy:'💪 ของหนัก ส่งต่อ', queue:'📥 ส่งเข้าคิวจัด', front:'🏁 จบที่หน้าร้าน', take:'▶️ รับจัด', picked:'✅ จัดเสร็จ', packed:'📦 แพ็คแล้ว', ship:'🚚 ส่งแล้ว', short:'⚠️ ของขาด', redo:'🔁 จัดผิด' };
+const LABEL = { undo:'↩️ กดผิด ย้อนกลับเข้าคิว', next:'▶️ รับบิลถัดไป', heavy:'💪 ของหนัก ส่งต่อ', queue:'📥 ส่งเข้าคิวจัด', front:'🏁 จบที่หน้าร้าน', take:'▶️ รับจัด', picked:'✅ จัดเสร็จ', packed:'📦 แพ็คแล้ว', ship:'🚚 ส่งแล้ว', handover:'🤝 ส่งมอบ', short:'⚠️ ของขาด', redo:'🔁 จัดผิด' };
 const METHODS = ['รถร้าน', 'ขนส่ง', 'รถประจำทาง', 'รับเอง'];
 const CARRIERS = ['KERRY', 'FLASH', 'J&T', 'ไปรษณีย์ไทย', 'SPX', 'เจ้สั้น', 'รถตู้', 'รถบัส', 'อื่นๆ'];
 const PKGS = ['1 กล่อง', '2 กล่อง', '3 กล่อง', '1 ถุง', '1 กระสอบ', '1 มัด'];
+// v11.9 ส่งมอบ: ปุ่มชื่อขนส่งที่ใช้บ่อยต่อประเภท (พิมพ์ชื่ออื่นได้) · เครื่องหน้าร้านที่เบิกค่าส่ง
+const HO_TO = { pickup: ['เจ้สั้น', 'ลุงชัย', 'ธนา'], bus: ['รถตู้', 'รถบัส', 'สองแถว'], parcel: ['FLASH', 'ไปรษณีย์', 'Kerry', 'J&T', 'SPX'] };
+const HO_KIND = { truck: '🚚 รถร้าน', pickup: '🇱🇦 ขนส่งมารับ', bus: '🚌 ฝากรถ', parcel: '📮 พัสดุ', self: '🙋 รับเอง' };
+const WINS = ['WIN_01', 'WIN_02', 'WIN_03', 'WIN_04', 'WIN_05', 'WIN_06'];
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
                 set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 let station = store.get('station', 'front'), staff = [], current = null, lastCode = '', lastAt = 0, cam = null, board = [], slowMin = 15;
@@ -257,7 +268,7 @@ async function onCode(code, src) {
     if (!r.ok && r.garbled) { beep(false); showGarbled(r.err); return; }
     if (!r.ok) { beep(false); toast(r.err, true); $('card').style.display = 'none'; return; }
     if (r.isNew && kbLost) { beep(false); showGarbled('⚠️ เครื่องยิงอ่านภาษาไทยในใบจัดไม่ได้ (ประเภทขนส่ง)\nบิลใหม่ให้สแกนครั้งแรกด้วย 📷 กล้อง · ครั้งต่อไปใช้เครื่องยิงได้ตามปกติ'); return; }
-    current = Object.assign(r.bill, { code: code, isNew: !!r.isNew });
+    current = Object.assign(r.bill, { code: code, isNew: !!r.isNew, handover: r.handover || null });
     renderCard(current);
   } catch (e) { if (e.message !== 'no url') toast('เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ต', true); }
 }
@@ -324,12 +335,13 @@ $('camBtn').onclick = toggleCam;
 // ---------- การ์ดบิล ----------
 function renderCard(b) {
   const late = b.taken && !b.picked && mins(b.taken) >= slowMin, li = lateInfo(b);
-  const order = station !== 'front' ? ['picked', 'packed', 'ship', 'redo', 'short', 'take']
+  const order = station !== 'front' ? ['handover', 'picked', 'packed', 'ship', 'redo', 'short', 'take']
     : b.status === 'จัดเสร็จ' ? ['front', 'packed', 'redo']                              // ลูกค้ารีบ: หน้าร้านเช็คเองแล้วส่งมอบ
     : (b.acts || []).includes('queue') ? ['queue', 'front']                             // บิลใหม่: หน้าร้านเลือกแค่ เข้าคิว / จบหน้าร้าน (กันกดจัดเสร็จผิด)
     : ['take', 'picked', 'short', 'packed', 'front', 'heavy'];                          // คนจัด: ปุ่มหลักคือ รับจัด / จัดเสร็จ
   let acts = order.filter(a => (b.acts || []).includes(a));
   if (station === 'front' && (b.acts || []).includes('ship') && !acts.includes('ship')) acts.unshift('ship');
+  if ((b.acts || []).includes('handover') && !acts.includes('handover')) acts.unshift('handover');
   const lock = locked(), hidden = lock && acts.some(a => a !== 'queue');
   if (lock) acts = acts.filter(a => a === 'queue');   // v11.1: เครื่องกลาง/iPad ส่งเข้าคิวได้อย่างเดียว
   const pair = acts[0] === 'queue' && acts[1] === 'front';   // หน้าร้าน: 2 ปุ่มใหญ่คู่กัน ให้พนักงานขายเลือก
@@ -344,7 +356,7 @@ function renderCard(b) {
     '<div class="meta">' +
       (b.picker ? '👷 จัด: <b>' + esc(b.picker) + '</b>' + (b.taken ? ' · รับ ' + hm(b.taken) : '') + (b.picked ? ' · เสร็จ ' + hm(b.picked) : (b.taken ? ' · <span class="' + (late ? 'slow' : '') + '">' + mins(b.taken) + ' นาที</span>' : '')) + '<br>' : '') +
       (b.checker ? '✔️ เช็ค/แพ็ค: <b>' + esc(b.checker) + '</b> ' + hm(b.packed) + (b.pkg ? ' · ' + esc(b.pkg) : '') + '<br>' : '') +
-      (b.method ? '🚚 ' + esc(b.method) + '<br>' : '') + (b.errors ? '🔁 จัดผิด ' + b.errors + ' ครั้ง<br>' : '') + (b.note ? '💬 ' + esc(b.note) : '') +
+      (b.kind && b.kind !== 'self' ? '📍 ' + HO_KIND[b.kind] + (b.handTo ? ' → <b>' + esc(b.handTo) + '</b>' : '') + '<br>' : b.method ? '🚚 ' + esc(b.method) + '<br>' : '') + (b.errors ? '🔁 จัดผิด ' + b.errors + ' ครั้ง<br>' : '') + (b.note ? '💬 ' + esc(b.note) : '') +
     '</div>' +
     (quickS ? '<div class="acts"><button class="big recv main" id="quick">✅ ลูกค้ารับแล้ว<br><span style="font-size:15px;font-weight:600">โดย ⭐ ' + esc(quickS.name) + '</span></button>' +
       '<button class="ghost" id="quickOther" style="grid-column:1/-1">เปลี่ยนชื่อคนส่งของ</button></div>' :
@@ -357,7 +369,7 @@ function renderCard(b) {
     t.onclick = () => { heavyFlag = !heavyFlag; t.classList.toggle('on', heavyFlag); t.textContent = heavyFlag ? '💪 ของหนัก ✓ (แตะอีกครั้งเพื่อยกเลิก)' : '💪 บิลนี้มีของหนัก (แตะก่อนกดส่งเข้าคิว)'; };
     $('card').appendChild(t);
   }
-  $('card').querySelectorAll('[data-a]').forEach(el => el.onclick = () => el.dataset.a === 'queue' ? submit('queue', '') : openAction(el.dataset.a));
+  $('card').querySelectorAll('[data-a]').forEach(el => el.onclick = () => el.dataset.a === 'queue' ? submit('queue', '') : el.dataset.a === 'handover' ? openHandover() : openAction(el.dataset.a));
   if (b.undo && !lock) {
     const u = document.createElement('button'); u.className = 'ghost'; u.style.cssText = 'width:100%;margin-top:10px;color:#b91c1c';
     u.textContent = LABEL.undo; u.onclick = () => { if (confirm('ย้อนบิล ' + (qLabel(b)) + ' กลับเป็น "รอจัด"?\n(ล้างชื่อคนจัด/เช็ค/ส่ง ของบิลนี้)')) openAction('undo'); };
@@ -369,7 +381,8 @@ function renderCard(b) {
 // ---------- เลือกชื่อ + ข้อมูลเพิ่ม ----------
 function openAction(a) {
   const mine = me();
-  const needInput = ['short', 'redo'].includes(a) || (a === 'packed' && !simple) || (a === 'ship' && !(current && current.method === 'รับเอง'));
+  const ship = current && current.kind && current.kind !== 'self';   // v11.9: บิลที่ต้องส่ง ต้องบอกจำนวนหีบห่อ (ใช้ติ๊กตอนส่งมอบ)
+  const needInput = ['short', 'redo'].includes(a) || (a === 'packed' && (!simple || ship)) || (a === 'ship' && !(current && current.method === 'รับเอง'));
   if (mine && !needInput) {   // มือถือส่วนตัว: กดแล้วบันทึกเลย (ขั้นที่ปิดงาน ถามยืนยันก่อน)
     if (['picked', 'front', 'ship'].includes(a) && !confirm('ยืนยัน: ' + mine.name + ' · ' + lbl(a, current).replace(/^\S+\s/, '') + ' · บิล ' + (qLabel(current)) + ' ?')) return;
     return submit(a, mine.uid, false, a === 'ship');
@@ -381,9 +394,9 @@ function openAction(a) {
   const lastUid = store.get('last_' + station + '_' + a, store.get('last_' + station, ''));
   const lastS = staff.find(s => s.uid === lastUid);
   let extra = '';
-  if (a === 'packed' && simple) extra = '<div class="meta" style="margin-top:8px">📦 แพ็คเสร็จ = จบงานบิลนี้ (โหมดง่าย)</div>';
+  if (a === 'packed' && simple && !ship) extra = '<div class="meta" style="margin-top:8px">📦 แพ็คเสร็จ = จบงานบิลนี้ (โหมดง่าย)</div>';
   else if (a === 'packed') extra = '<h2>จำนวนหีบห่อ</h2><div class="opts" id="pkgOpts">' + PKGS.map(p => '<button>' + p + '</button>').join('') + '</div>' +
-    '<input type="text" id="pkgIn" placeholder="หรือพิมพ์ เช่น 2 กล่อง 1 กระสอบ">';
+    '<input type="text" id="pkgIn" placeholder="หรือพิมพ์ เช่น 3 กล่อง 3 กระสอบ 6 มัด">' + (ship ? '<div class="meta">' + HO_KIND[current.kind] + ' — แพ็คแล้วรอ <b>ส่งมอบ</b> (ติ๊กจำนวนตามนี้ตอนส่ง)</div>' : '');
   if (a === 'ship') {
     const needC = /ขนส่ง|ประจำทาง/.test(current.method || ''), cs = CARRIERS.slice();
     if (current.carrier && !cs.some(c => c.toLowerCase() === current.carrier.toLowerCase()) && /ขนส่ง|ประจำทาง/.test(current.method)) cs.unshift(current.carrier);
@@ -403,11 +416,90 @@ function openAction(a) {
   $('modal').classList.add('show');
   $('xBtn').onclick = closeModal;
   const pick = (box, inp) => box && box.querySelectorAll('button').forEach(btn => btn.onclick = () => {
-    box.querySelectorAll('button').forEach(x => x.classList.remove('on')); btn.classList.add('on'); if (inp) inp.value = btn.textContent;
+    box.querySelectorAll('button').forEach(x => x.classList.remove('on')); btn.classList.add('on');
+    if (inp) inp.value = box.id === 'pkgOpts' && ship && inp.value.trim() ? inp.value.trim() + ' ' + btn.textContent : btn.textContent;   // บิลส่ง: แตะหลายปุ่มรวมกันได้
     if (box.id === 'mOpts') $('shipMore').style.display = /ขนส่ง|ประจำทาง/.test(btn.textContent) ? 'block' : 'none';
   });
   pick($('pkgOpts'), $('pkgIn')); pick($('mOpts')); pick($('cOpts'));
   $('sheet').querySelectorAll('[data-u]').forEach(el => el.onclick = () => submit(a, el.dataset.u));
+}
+// ---------- v11.9: ส่งมอบให้ขนส่ง ----------
+let ho = null;   // สถานะแผงส่งมอบ: { bill, info, to, got[], pics[{id,url,st}] }
+function openHandover() {
+  const info = current && current.handover;
+  if (!info) return toast('โหลดข้อมูลส่งมอบไม่ได้ สแกนบิลใหม่', true);
+  if (!ho || ho.bill !== current.bill) ho = { bill: current.bill, info: info, to: info.handTo || '', got: info.ticks.map(() => 0), pics: [] };
+  renderHandover();
+}
+function renderHandover() {
+  const info = ho.info, k = info.kind, mine = me(), multi = info.bills.length > 1;
+  const tos = (HO_TO[k] || []).slice(); if (ho.to && !tos.includes(ho.to)) tos.unshift(ho.to);
+  const short = info.ticks.some((t, i) => ho.got[i] < t.n), from = store.get('freightFrom', '');
+  const lastS = staff.find(s => s.uid === store.get('last_back_handover', ''));
+  $('sheet').innerHTML = '<div class="row" style="justify-content:space-between"><h2 style="margin:0">🤝 ส่งมอบ · บิล ' + esc(qLabel(current)) + '</h2><button class="ghost" id="xBtn">✕</button></div>' +
+    '<div class="hohead"><b>' + HO_KIND[k] + '</b> · 👤 ' + esc(info.cust || '-') + (multi ? '<br>📚 ส่งรวม ' + info.bills.length + ' บิล: ' + info.bills.map(b => esc(shortBill(b))).join(', ') : '') + '</div>' +
+    '<h2>ส่งมอบให้</h2><div class="opts" id="toOpts">' + tos.map(t => '<button' + (t === ho.to ? ' class="on"' : '') + '>' + esc(t) + '</button>').join('') + '</div>' +
+    '<input type="text" id="toIn" placeholder="หรือพิมพ์ชื่อขนส่ง" value="' + esc(tos.includes(ho.to) ? '' : ho.to) + '">' +
+    (k === 'parcel' ? '<input type="text" id="trackIn" placeholder="เลขพัสดุ" inputmode="text" style="margin-top:8px" value="' + esc(ho.track || '') + '">' : '') +
+    '<h2>ติ๊กจำนวนที่ส่งมอบ</h2>' + (info.ticks.length ? '<div id="ticks">' + info.ticks.map((t, i) =>
+      '<div class="tick ' + (ho.got[i] >= t.n ? 'ok' : ho.got[i] ? 'bad' : '') + '"><div class="lb">' + esc(t.u) + (multi ? ' <small>บิล ' + esc(shortBill(t.bill)) + '</small>' : '') + '</div>' +
+      '<button data-t="' + i + '" data-d="-1">−</button><div class="n">' + ho.got[i] + '/' + t.n + '</div><button data-t="' + i + '" data-d="1">+</button></div>').join('') + '</div>' +
+      '<button class="ghost" id="allOk" style="width:100%;margin-top:8px">✔️ ครบทุกอย่าง</button>' : '<div class="meta">ไม่ได้บันทึกจำนวนหีบห่อตอนแพ็ค</div>') +
+    (short ? '<input type="text" id="reasonIn" placeholder="⚠️ ไม่ครบ เพราะอะไร (จำเป็น)" style="margin-top:8px;border-color:var(--bad)" value="' + esc(ho.reason || '') + '">' : '') +
+    (k === 'bus' || k === 'parcel' ? '<h2>ค่าส่งที่จ่ายไป (สำรองให้ลูกค้า)</h2><input type="text" id="frIn" inputmode="decimal" placeholder="บาท (ไม่มีเว้นว่าง)" value="' + esc(ho.freight || '') + '">' +
+      '<div class="meta">เบิกจากเครื่อง</div><div class="opts" id="winOpts">' + WINS.map(w => '<button' + (w === (ho.from || from) ? ' class="on"' : '') + '>' + w + '</button>').join('') + '</div>' : '') +
+    '<h2>📷 รูปตอนส่งมอบ</h2><div class="pics" id="pics">' + ho.pics.map(x => '<div style="background-image:url(' + x.url + ')"><span>' + (x.st === 'ok' ? '✅' : x.st === 'err' ? '❌' : '⏳') + '</span></div>').join('') + '</div>' +
+    '<label class="toggle" style="display:block;text-align:center">📷 ถ่ายรูป / เลือกรูป<input type="file" id="picIn" accept="image/*" capture="environment" multiple style="display:none"></label>' +
+    (mine ? '<button class="big handover" data-u="' + mine.uid + '" style="margin-top:14px;width:100%">🤝 ยืนยันส่งมอบ (' + esc(mine.name) + ')</button>' :
+      '<h2 style="margin-top:12px">ใครส่งมอบ? (แตะชื่อเพื่อบันทึก)</h2><div class="names">' + (lastS ? '<button class="last" data-u="' + lastS.uid + '">⭐ ' + esc(lastS.name) + '</button>' : '') +
+      staff.map(s => '<button data-u="' + s.uid + '">' + esc(s.name) + '</button>').join('') + '</div>');
+  $('modal').classList.add('show');
+  $('xBtn').onclick = closeModal;
+  const keep = () => { ho.to = $('toIn').value.trim() || (document.querySelector('#toOpts .on') || {}).textContent || '';
+    if ($('trackIn')) ho.track = $('trackIn').value; if ($('reasonIn')) ho.reason = $('reasonIn').value; if ($('frIn')) ho.freight = $('frIn').value; };
+  document.querySelectorAll('#toOpts button').forEach(b => b.onclick = () => { $('toIn').value = ''; document.querySelectorAll('#toOpts button').forEach(x => x.classList.remove('on')); b.classList.add('on'); keep(); });
+  $('toIn').oninput = () => { if ($('toIn').value.trim()) document.querySelectorAll('#toOpts button').forEach(x => x.classList.remove('on')); keep(); };
+  document.querySelectorAll('#winOpts button').forEach(b => b.onclick = () => { document.querySelectorAll('#winOpts button').forEach(x => x.classList.remove('on')); b.classList.add('on'); ho.from = b.textContent; });
+  document.querySelectorAll('#ticks [data-t]').forEach(b => b.onclick = () => { keep(); const i = +b.dataset.t; ho.got[i] = Math.max(0, Math.min(info.ticks[i].n, ho.got[i] + +b.dataset.d)); renderHandover(); });
+  if ($('allOk')) $('allOk').onclick = () => { keep(); ho.got = info.ticks.map(t => t.n); renderHandover(); };
+  ['trackIn', 'reasonIn', 'frIn'].forEach(id => { if ($(id)) $(id).oninput = keep; });
+  $('picIn').onchange = e => { keep(); Array.from(e.target.files || []).slice(0, 4).forEach(addPic); e.target.value = ''; };
+  $('sheet').querySelectorAll('[data-u]').forEach(el => el.onclick = () => { keep(); store.set('last_back_handover', el.dataset.u); submit('handover', el.dataset.u); });
+}
+function hoCollect() {
+  const info = ho.info, k = info.kind;
+  if (ho.pics.some(x => x.st === 'up')) return { err: '⏳ รอรูปอัปโหลดเสร็จก่อน' };
+  const pics = ho.pics.filter(x => x.st === 'ok').map(x => x.id);
+  if (!pics.length) return { err: ho.pics.length ? 'อัปโหลดรูปไม่สำเร็จ ถ่ายใหม่อีกครั้ง' : '📷 ถ่ายรูปตอนส่งมอบก่อน' };
+  if (!ho.to && !(k === 'parcel' && ho.track)) return { err: 'เลือก/พิมพ์ว่าส่งมอบให้ใคร' };
+  const short = info.ticks.some((t, i) => ho.got[i] < t.n);
+  if (short && !String(ho.reason || '').trim()) return { err: 'ติ๊กไม่ครบ ใส่เหตุผล' };
+  const from = ho.from || store.get('freightFrom', '');
+  if ((k === 'bus' || k === 'parcel') && /\d/.test(ho.freight || '') && Number(String(ho.freight).replace(/[^\d.]/g, '')) > 0 && !from) return { err: 'เลือกเครื่องที่เบิกค่าส่ง (WIN_xx)' };
+  if (from && ho.freight) store.set('freightFrom', from);
+  return { p: { to: ho.to, track: ho.track || '', checks: ho.got.join(','), reason: ho.reason || '', freight: ho.freight || '', from: ho.freight ? from : '', pics: pics.join(',') } };
+}
+// ย่อรูปเป็น JPEG ด้านยาว ≤1280px แล้วส่งขึ้นระบบ (POST text/plain — Apps Script ไม่ต้องขอ CORS ก่อน)
+function shrink(file) {
+  return new Promise((ok, bad) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => { const s = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.7)); };
+    img.onerror = () => { URL.revokeObjectURL(u); bad(new Error('อ่านรูปไม่ได้')); };
+    img.src = u;
+  });
+}
+async function addPic(file) {
+  const x = { st: 'up', url: '', id: '' }, mine = ho; ho.pics.push(x);
+  try {
+    const data = await shrink(file); x.url = data; if (ho === mine) renderHandover();
+    const body = Object.assign(devTok() ? { dev: devTok() } : { key: getKey() }, { api: 'upload', bill: mine.bill, data: data });
+    const r = await (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })).json();
+    if (!r.ok) throw new Error(r.err || 'upload');
+    x.id = r.id; x.st = 'ok';
+  } catch (e) { x.st = 'err'; toast('อัปโหลดรูปไม่สำเร็จ ลองใหม่' + (e.message && e.message !== 'upload' && !/fetch/i.test(e.message) ? ': ' + e.message : ''), true); }
+  if (ho === mine && $('modal').classList.contains('show')) renderHandover();
 }
 function closeModal() { $('modal').classList.remove('show'); setTimeout(() => $('manual').focus(), 100); }
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
@@ -417,7 +509,8 @@ async function submit(a, uid, force, quick, retry) {
   if (busy && !retry) return toast('กำลังบันทึก… รอสักครู่');
   const p = { api: 'act', q: a === 'next' ? '' : current.code || current.bill, a: a, uid: uid };
   if (a === 'queue' && heavyFlag) p.heavy = '1';
-  if (a === 'packed') p.pkg = ($('pkgIn') || {}).value || '';
+  if (a === 'packed') { p.pkg = ($('pkgIn') || {}).value || ''; if (current && current.kind && current.kind !== 'self' && !/\d/.test(p.pkg)) return toast('ใส่จำนวนหีบห่อก่อน (บิลนี้ต้องส่ง)', true); }
+  if (a === 'handover') { const e = hoCollect(); if (e.err) return toast(e.err, true); Object.assign(p, e.p); }
   if (a === 'ship' && !quick) {
     const m = document.querySelector('#mOpts .on'); if (!m) return toast('เลือกวิธีส่งก่อน', true);
     p.method = m.textContent; const c = document.querySelector('#cOpts .on'); if (c && /ขนส่ง|ประจำทาง/.test(p.method)) p.carrier = c.textContent;
@@ -443,7 +536,8 @@ async function submit(a, uid, force, quick, retry) {
     store.set('last_' + station + '_' + a, uid); store.set('last_' + station, uid);
     const who = (staff.find(s => s.uid === uid) || {}).name || '';
     beep(true); toast(lbl(a, current).replace(/^\S+\s/, '') + ' · บิล ' + (qLabel(r.bill)) + ' · ' + who);
-    current = Object.assign(r.bill, { code: current ? current.code : r.bill.bill }); renderCard(current); closeModal(); loadBoard();
+    current = Object.assign(r.bill, { code: current ? current.code : r.bill.bill, handover: r.handover || null }); renderCard(current); closeModal(); loadBoard();
+    if (a === 'handover') { ho = null; toast('🤝 ส่งมอบแล้ว' + (r.bills && r.bills.length > 1 ? ' ' + r.bills.length + ' บิล (ส่งรวม)' : '') + ' · ' + who); }
     if (a === 'next') {   // บอกให้ไปหยิบใบไหน
       $('card').style.display = 'block';
       $('card').insertAdjacentHTML('afterbegin', '<div class="goto">ไปหยิบใบจัด<b>บิล ' + esc(qLabel(r.bill)) + '</b>' + (r.bill.cust ? esc(r.bill.cust) + ' · ' : '') + esc(r.bill.items ? r.bill.items + ' รายการ' : '') + '</div>');

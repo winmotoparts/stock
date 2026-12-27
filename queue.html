@@ -26,21 +26,33 @@
   .col { background:#131c31; border-radius:1vw; display:flex; flex-direction:column; overflow:hidden; }
   .col h2 { font-size:3vh; padding:1.2vh 1vw; display:flex; justify-content:space-between; align-items:center; }
   .col h2 .n { background:rgba(255,255,255,.15); border-radius:99px; padding:0 1.2vw; }
-  .cards { flex:1; overflow:hidden; padding:0 .8vw .8vw; display:flex; flex-direction:column; gap:.8vh; }
+  .cards { flex:1; min-height:0; overflow:hidden; padding:0 .8vw .8vw; display:flex; flex-direction:column; gap:.8vh; }
   .more { text-align:center; color:#94a3b8; font-size:2.2vh; padding:.5vh; }
 
   /* ---------- หลังร้าน ---------- */
   .back main { grid-template-columns:repeat(4,1fr); }
   .h-wait{background:#7f1d1d} .h-doing{background:#1e3a8a} .h-picked{background:#155e75} .h-packed{background:#166534}
-  .card { background:#1e293b; border-radius:.8vw; padding:.9vh .8vw; display:grid; grid-template-columns:auto 1fr; column-gap:.8vw; align-items:center; border-left:.5vw solid #475569; }
-  .card .q { font-size:6vh; font-weight:800; line-height:1; min-width:4.5vw; text-align:center; grid-row:span 2; }
-  .card .t { font-size:2.2vh; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .card .s { font-size:2.1vh; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card { background:#1e293b; border-radius:.8vw; padding:.7vh .8vw; display:grid; grid-template-columns:auto 1fr; column-gap:.8vw; align-items:center; border-left:.5vw solid #475569; }
+  .card .q { font-size:6.4vh; font-weight:800; line-height:1; min-width:4.5vw; text-align:center; grid-row:span 2; }
+  .card .t { font-size:2.9vh; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.25; }
+  .card .t .ic { font-size:2.6vh; margin-right:.4vw; }
+  .card .s { font-size:2.4vh; color:#cbd5e1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .lv1{border-left-color:#ef4444} .lv2{border-left-color:#f97316} .lv3{border-left-color:#eab308} .lv4{border-left-color:#3b82f6} .lv5{border-left-color:#a855f7} .lv6{border-left-color:#64748b}
   .card.late { background:#7f1d1d; animation:pulse 1.4s infinite; }
   .card.late .s { color:#fecaca; font-weight:700; }
   .card.warn { color:#fde68a; }
   @keyframes pulse { 50% { background:#450a0a; } }
+
+  /* ---------- จอส่งของ (v11.9) ---------- */
+  .ship main { grid-template-columns:repeat(4,1fr); }
+  .h-truck{background:#1e3a8a} .h-pickup{background:#7c2d12} .h-bus{background:#365314} .h-parcel{background:#581c87}
+  .col h2 small { display:block; font-size:2vh; font-weight:600; opacity:.85; }
+  .sc { background:#1e293b; border-radius:.8vw; padding:1vh .9vw; border-left:.5vw solid #f59e0b; }
+  .sc .c { font-size:3vh; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sc .p { font-size:2.5vh; color:#fde68a; font-weight:700; margin-top:.3vh; }
+  .sc .w { font-size:2.2vh; color:#cbd5e1; margin-top:.3vh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sc.doing { border-left-color:#64748b; } .sc.doing .p { color:#94a3b8; }
+  .sc.done { opacity:.45; border-left-color:#22c55e; } .sc.done .p { color:#bbf7d0; }
 
   /* ---------- หน้าร้าน ---------- */
   .front main { grid-template-columns:1fr 1.25fr; }
@@ -78,7 +90,7 @@
     <p>ใส่ครั้งเดียว เครื่องนี้จะจำไว้ (ถามรหัสจากหัวหน้า)</p>
   </div>
   <button id="go">กด OK เพื่อเริ่ม (เปิดเสียง)</button>
-  <p>เบราว์เซอร์ต้องให้กดหนึ่งครั้งก่อนถึงจะเล่นเสียงได้<br>ลิงก์: ?view=back = หลังร้าน · ?view=front = หน้าร้าน</p>
+  <p>เบราว์เซอร์ต้องให้กดหนึ่งครั้งก่อนถึงจะเล่นเสียงได้<br>ลิงก์: ?view=back = หลังร้าน · ?view=front = หน้าร้าน · ?view=ship = จอส่งของ</p>
 </div>
 <header><h1 id="title">จอคิว</h1><span id="net">กำลังเชื่อมต่อ…</span><span id="clock">--:--</span></header>
 <main id="main"></main>
@@ -94,10 +106,11 @@ const REFRESH_SEC = 15;                                   // ดึงข้อ�
 const CALL_TYPES = ['retail', 'tech', 'later', 'other'];  // หน้าร้าน: ประเภทที่ "ประกาศเรียก" เมื่อแพ็คเสร็จ (ลูกค้ามารับเอง) — ประเภทอื่นแค่ขึ้นจอ ไม่เรียก
 const READY_HIDE_MIN = 30;                                // หน้าร้าน: "พร้อมรับ" ค้างบนจอเกินกี่นาที ย้ายออกจากจอ (สถานะในระบบยังไม่ปิด)
 const FRONT_NAME = 'short';                               // ชื่อลูกค้าบนจอหน้าร้าน: 'full' = เต็ม · 'short' = บางส่วน (สมชาย ย.) · 'none' = ไม่แสดง
+const TRUCK_DAYS = [2, 3, 4, 5, 6], TRUCK_LEAVE = '13:00';   // จอส่งของ: วันที่รถร้านออก (จ=1 … ส=6, อา=0) · เวลารถออก
 const SPEAK = true;                                       // true = พูดเลขคิว (ถ้าทีวีมีเสียงภาษาไทย) / false = แค่เสียงกริ่ง
 // ==============================================
 
-const VIEW = /view=front/.test(location.search) ? 'front' : 'back';
+const VIEW = /view=front/.test(location.search) ? 'front' : /view=ship/.test(location.search) ? 'ship' : 'back';
 document.body.className = VIEW;
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
@@ -188,6 +201,12 @@ async function load() {
 
 // มีอะไรใหม่ตั้งแต่รอบที่แล้ว → เสียง
 function detect() {
+  if (VIEW === 'ship') {
+    board.filter(b => b.kind && b.kind !== 'self' && b.status === 'แพ็คแล้ว').forEach(b => {
+      if (seenPacked[b.bill]) return; seenPacked[b.bill] = 1; if (!first) chime(1);
+    });
+    return;
+  }
   if (VIEW === 'front') {
     board.filter(b => b.ready).forEach(b => {
       if (seenPacked[b.bill]) return;
@@ -210,10 +229,16 @@ function detect() {
 }
 
 // ---------- วาดจอ ----------
-function fit(list, el, maker, rowsPx) {
-  // แสดงเท่าที่จอพอ ที่เหลือบอกจำนวน
-  const max = Math.max(1, Math.floor(el.clientHeight / rowsPx));
-  return list.slice(0, max).map(maker).join('') + (list.length > max ? '<div class="more">+ อีก ' + (list.length - max) + ' บิล</div>' : '');
+function fit(list, el, maker, unit) {
+  // v11.9: วาดทั้งหมดแล้ววัดจริง เอาเท่าที่จอพอ ที่เหลือบอกจำนวน (เดิมเดาความสูงการ์ด เหลือที่ว่างเยอะ)
+  el.innerHTML = list.map(maker).join('');
+  const H = el.clientHeight, kids = Array.from(el.children);
+  const over = () => kids.filter(k => k.parentNode && k.offsetTop - el.offsetTop + k.offsetHeight > H + 1);
+  if (!over().length) return;
+  el.insertAdjacentHTML('beforeend', '<div class="more">+ อีก 0 ' + (unit || 'บิล') + '</div>');
+  const more = el.lastElementChild;
+  for (let i = kids.length - 1; i > 0 && more.offsetTop - el.offsetTop + more.offsetHeight > H + 1; i--) kids[i].remove();
+  more.textContent = '+ อีก ' + kids.filter(k => !k.parentNode).length + ' ' + (unit || 'บิล');
 }
 function sortQ(list) {
   return list.map(b => Object.assign(b, { li: lateInfo(b) }))
@@ -235,8 +260,8 @@ function renderBack() {
     const list = sortQ(board.filter(b => c.st.includes(b.status)));
     $('n-' + c.k).textContent = list.length;
     const el = $('c-' + c.k);
-    const rowPx = el.clientHeight ? Math.max(60, window.innerHeight * 0.108) : 80;
-    el.innerHTML = list.length ? fit(list, el, b => {
+    if (!list.length) { el.innerHTML = '<div class="empty">—</div>'; return; }
+    fit(list, el, b => {
       let sub;
       if (c.k === 'wait') sub = (b.status !== 'รอจัด' ? '⚠️ ' + b.status + ' · ' : '') + (b.li.text || ('เข้า ' + hm(b.created)));
       else if (c.k === 'doing') {
@@ -246,10 +271,11 @@ function renderBack() {
       }
       else if (c.k === 'picked') sub = 'จัด: ' + (b.picker || '-') + (b.li.text ? ' · ' + b.li.text : '');
       else sub = '✔️ ' + (b.checker || '-') + (b.pkg ? ' · ' + b.pkg : '') + (b.type && b.type.lvl >= 4 && b.alert && b.alert.note ? ' · ' + b.alert.note : '');
+      // บรรทัดบน: ชื่อลูกค้า (ตัวใหญ่) · บรรทัดล่าง: ไอคอนประเภท + เวลา/คนจัด + จำนวนรายการ
       return '<div class="card lv' + lv(b) + (b.away ? ' away' : b.li.late ? ' late' : b.li.soon ? ' warn' : '') + '"><div class="q">' + esc(qn(b)) + '</div>' +
-        '<div class="t">' + (b.heavy ? '💪 ' : '') + (b.cust ? '👤 ' + esc(b.cust) + ' · ' : '') + (b.type ? b.type.icon + ' ' + esc(b.type.label) : '') + (b.items ? ' · ' + esc(b.items) + ' รายการ' : '') + '</div>' +
-        '<div class="s">' + (b.li.late ? '⏰ ' : '') + esc(sub) + '</div></div>';
-    }, rowPx) : '<div class="empty">—</div>';
+        '<div class="t">' + (b.heavy ? '💪 ' : '') + '<span class="ic">' + (b.type ? b.type.icon : '') + '</span>' + esc(b.cust || (b.type ? b.type.label : '')) + '</div>' +
+        '<div class="s">' + (b.li.late ? '⏰ ' : '') + esc(sub) + (b.items ? ' · ' + esc(b.items) + ' รายการ' : '') + '</div></div>';
+    });
   });
   // ท้ายจอ: ส่งแล้ววันนี้ + จัดวันนี้รายคน
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -288,11 +314,41 @@ function renderFront() {
   $('foot').innerHTML = 'เลขบนจอ = <b>4 ตัวท้ายของเลขที่บิล</b> บนใบเสร็จของท่าน · ไม่ต้องกดบัตรคิว';
 }
 
-function render() { VIEW === 'front' ? renderFront() : renderBack(); }
+// ---------- จอส่งของ (v11.9) ทีวีจุดขึ้นของ: บิลที่ต้องส่งวันนี้ แยก 4 ประเภท การ์ดต่อลูกค้า ----------
+const SHIP_COLS = [['truck', '🚚 รถร้าน'], ['pickup', '🇱🇦 ขนส่งมารับ'], ['bus', '🚌 ฝากรถ'], ['parcel', '📮 พัสดุ']];
+function renderShip() {
+  if ($('main').children.length !== 4)
+    $('main').innerHTML = SHIP_COLS.map(c => '<div class="col"><h2 class="h-' + c[0] + '"><span>' + c[1] + '<small id="sub-' + c[0] + '"></small></span><span class="n" id="n-' + c[0] + '">0</span></h2><div class="cards" id="c-' + c[0] + '"></div></div>').join('');
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const mine = board.filter(b => b.kind && b.kind !== 'self' && b.status !== 'ยกเลิก' && (b.status !== 'ส่งแล้ว' || b.shipped >= today.getTime()));
+  let waitAll = 0, doneAll = 0;
+  SHIP_COLS.forEach(([k]) => {
+    const by = {};
+    mine.filter(b => b.kind === k).forEach(b => { const key = b.cust || b.bill; (by[key] = by[key] || []).push(b); });
+    const cards = Object.keys(by).map(key => {
+      const bs = by[key], wait = bs.filter(b => b.status === 'แพ็คแล้ว'), done = bs.filter(b => b.status === 'ส่งแล้ว'), doing = bs.length - wait.length - done.length;
+      const st = doing ? 'doing' : wait.length ? 'wait' : 'done';
+      const to = (bs.find(b => b.handTo) || {}).handTo || '';
+      const pk = bs.map(b => b.pkg).filter(Boolean).join(' + ');
+      return { st: st, at: Math.min.apply(null, bs.map(b => b.created || 0)), html: '<div class="sc ' + st + '"><div class="c">' + (st === 'done' ? '✅ ' : st === 'wait' ? '⏳ ' : '') + esc(custShort(key) || key) + '</div>' +
+        '<div class="p">' + (st === 'doing' ? (bs.some(b => b.status === 'จัดเสร็จ') ? '🔍 รอเช็ค' : '👷 ยังจัดอยู่') + (bs.length > 1 ? ' · ' + bs.length + ' บิล' : '') : esc(pk || (bs.length + ' บิล'))) + '</div>' +
+        (to ? '<div class="w">' + (st === 'done' ? 'ส่งมอบแล้ว → ' : '→ ') + esc(to) + '</div>' : '') + '</div>' };
+    }).sort((x, y) => ({ wait: 0, doing: 1, done: 2 }[x.st] - { wait: 0, doing: 1, done: 2 }[y.st]) || x.at - y.at);
+    const w = cards.filter(c => c.st !== 'done').length; waitAll += cards.filter(c => c.st === 'wait').length; doneAll += cards.length - w;
+    $('n-' + k).textContent = w;
+    if (k === 'truck') $('sub-truck').textContent = TRUCK_DAYS.includes(new Date().getDay()) ? 'รถออก ' + TRUCK_LEAVE : 'วันนี้ไม่มีรถ';
+    const el = $('c-' + k);
+    if (!cards.length) { el.innerHTML = '<div class="empty">—</div>'; return; }
+    fit(cards, el, c => c.html, 'ร้าน');
+  });
+  $('foot').innerHTML = '⏳ รอส่งมอบ <b>' + waitAll + '</b> ร้าน · ✅ ส่งแล้ววันนี้ <b>' + doneAll + '</b> ร้าน · ค้นย้อนหลังในไลน์: <b>ส่ง ชื่อลูกค้า</b>';
+}
+
+function render() { VIEW === 'front' ? renderFront() : VIEW === 'ship' ? renderShip() : renderBack(); }
 
 function tick() { const d = new Date(); $('clock').textContent = hm(d.getTime()); }
 
-$('title').textContent = VIEW === 'front' ? '📢 คิวรับสินค้า · วินโมโตพาร์ท' : '📦 คิวจัดสินค้า · หลังร้าน';
+$('title').textContent = VIEW === 'front' ? '📢 คิวรับสินค้า · วินโมโตพาร์ท' : VIEW === 'ship' ? '🚚 ส่งของวันนี้ · จุดขึ้นของ' : '📦 คิวจัดสินค้า · หลังร้าน';
 $('go').onclick = () => {
   if ($('keyBox').style.display !== 'none') {
     const k = $('keyIn').value.trim();
