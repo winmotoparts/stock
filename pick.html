@@ -428,22 +428,26 @@ let ho = null;   // สถานะแผงส่งมอบ: { bill, info, to
 function openHandover() {
   const info = current && current.handover;
   if (!info) return toast('โหลดข้อมูลส่งมอบไม่ได้ สแกนบิลใหม่', true);
-  if (!ho || ho.bill !== current.bill) ho = { bill: current.bill, info: info, to: info.handTo || '', got: info.ticks.map(() => 0), pics: [] };
+  if (!ho || ho.bill !== current.bill) ho = { bill: current.bill, info: info, to: info.handTo || '', got: info.ticks.map(() => 0), pics: [], sel: (info.more || []).map(m => m.bill) };
   renderHandover();
 }
+// รายการติ๊กที่แสดง: บิลในชุด + บิลเพิ่มที่เลือกส่งรวม (index เดิมใน info.ticks)
+function hoVisible() { const more = (ho.info.more || []).map(m => m.bill); return ho.info.ticks.map((t, i) => i).filter(i => more.indexOf(ho.info.ticks[i].bill) < 0 || ho.sel.indexOf(ho.info.ticks[i].bill) >= 0); }
 function renderHandover() {
-  const info = ho.info, k = info.kind, mine = me(), multi = info.bills.length > 1;
+  const info = ho.info, k = info.kind, mine = me(), more = info.more || [], vis = hoVisible(), multi = info.bills.length + ho.sel.length > 1;
   const tos = (HO_TO[k] || []).slice(); if (ho.to && !tos.includes(ho.to)) tos.unshift(ho.to);
-  const short = info.ticks.some((t, i) => ho.got[i] < t.n), from = store.get('freightFrom', '');
+  const short = !vis.length || vis.some(i => ho.got[i] < info.ticks[i].n), from = store.get('freightFrom', '');
   const lastS = staff.find(s => s.uid === store.get('last_back_handover', ''));
   $('sheet').innerHTML = '<div class="row" style="justify-content:space-between"><h2 style="margin:0">🤝 ส่งมอบ · บิล ' + esc(qLabel(current)) + '</h2><button class="ghost" id="xBtn">✕</button></div>' +
-    '<div class="hohead"><b>' + HO_KIND[k] + '</b> · 👤 ' + esc(info.cust || '-') + (multi ? '<br>📚 ส่งรวม ' + info.bills.length + ' บิล: ' + info.bills.map(b => esc(shortBill(b))).join(', ') : '') + '</div>' +
+    '<div class="hohead"><b>' + HO_KIND[k] + '</b> · 👤 ' + esc(info.cust || '-') + (info.bills.length > 1 ? '<br>📚 ส่งรวม ' + info.bills.length + ' บิล: ' + info.bills.map(b => esc(shortBill(b))).join(', ') : '') + '</div>' +
+    (more.length ? '<h2>📚 ร้านนี้มีบิลรอส่งมอบอีก ' + more.length + ' ใบ</h2><div id="moreBills">' + more.map(m => '<button class="toggle' + (ho.sel.indexOf(m.bill) >= 0 ? ' on' : '') + '" data-m="' + esc(m.bill) + '" style="text-align:left">' +
+      (ho.sel.indexOf(m.bill) >= 0 ? '☑' : '☐') + ' บิล ' + esc(qLabel(m)) + (m.checker ? ' (' + esc(m.checker) + ' เช็ค)' : '') + (m.pkg ? ' · ' + esc(m.pkg) : '') + '</button>').join('') +
+      '<div class="meta">แตะเพื่อเอาออก ถ้าบิลไหนยังไม่ส่งรอบนี้</div></div>' : '') +
     '<h2>ส่งมอบให้</h2><div class="opts" id="toOpts">' + tos.map(t => '<button' + (t === ho.to ? ' class="on"' : '') + '>' + esc(t) + '</button>').join('') + '</div>' +
     '<input type="text" id="toIn" placeholder="หรือพิมพ์ชื่อขนส่ง" value="' + esc(tos.includes(ho.to) ? '' : ho.to) + '">' +
     (k === 'parcel' ? '<input type="text" id="trackIn" placeholder="เลขพัสดุ" inputmode="text" style="margin-top:8px" value="' + esc(ho.track || '') + '">' : '') +
-    '<h2>ติ๊กจำนวนที่ส่งมอบ</h2>' + (info.ticks.length ? '<div id="ticks">' + info.ticks.map((t, i) =>
-      '<div class="tick ' + (ho.got[i] >= t.n ? 'ok' : ho.got[i] ? 'bad' : '') + '"><div class="lb">' + esc(t.u) + (multi ? ' <small>บิล ' + esc(shortBill(t.bill)) + '</small>' : '') + '</div>' +
-      '<button data-t="' + i + '" data-d="-1">−</button><div class="n">' + ho.got[i] + '/' + t.n + '</div><button data-t="' + i + '" data-d="1">+</button></div>').join('') + '</div>' +
+    '<h2>ติ๊กจำนวนที่ส่งมอบ</h2>' + (vis.length ? '<div id="ticks">' + vis.map(i => { const t = info.ticks[i]; return '<div class="tick ' + (ho.got[i] >= t.n ? 'ok' : ho.got[i] ? 'bad' : '') + '"><div class="lb">' + esc(t.u) + (multi ? ' <small>บิล ' + esc(shortBill(t.bill)) + '</small>' : '') + '</div>' +
+      '<button data-t="' + i + '" data-d="-1">−</button><div class="n">' + ho.got[i] + '/' + t.n + '</div><button data-t="' + i + '" data-d="1">+</button></div>'; }).join('') + '</div>' +
       '<button class="ghost" id="allOk" style="width:100%;margin-top:8px">✔️ ครบทุกอย่าง</button>' : '<div class="meta">ไม่ได้บันทึกจำนวนหีบห่อตอนแพ็ค</div>') +
     (short ? '<input type="text" id="reasonIn" placeholder="⚠️ ไม่ครบ เพราะอะไร (จำเป็น)" style="margin-top:8px;border-color:var(--bad)" value="' + esc(ho.reason || '') + '">' : '') +
     (k === 'bus' || k === 'parcel' ? '<h2>ค่าส่งที่จ่ายไป (สำรองให้ลูกค้า)</h2><input type="text" id="frIn" inputmode="decimal" placeholder="บาท (ไม่มีเว้นว่าง)" value="' + esc(ho.freight || '') + '">' +
@@ -462,6 +466,7 @@ function renderHandover() {
   document.querySelectorAll('#winOpts button').forEach(b => b.onclick = () => { document.querySelectorAll('#winOpts button').forEach(x => x.classList.remove('on')); b.classList.add('on'); ho.from = b.textContent; });
   document.querySelectorAll('#ticks [data-t]').forEach(b => b.onclick = () => { keep(); const i = +b.dataset.t; ho.got[i] = Math.max(0, Math.min(info.ticks[i].n, ho.got[i] + +b.dataset.d)); renderHandover(); });
   if ($('allOk')) $('allOk').onclick = () => { keep(); ho.got = info.ticks.map(t => t.n); renderHandover(); };
+  document.querySelectorAll('#moreBills [data-m]').forEach(b => b.onclick = () => { keep(); const m = b.dataset.m, j = ho.sel.indexOf(m); if (j >= 0) ho.sel.splice(j, 1); else ho.sel.push(m); renderHandover(); });
   ['trackIn', 'reasonIn', 'frIn'].forEach(id => { if ($(id)) $(id).oninput = keep; });
   $('picIn').onchange = e => { keep(); Array.from(e.target.files || []).slice(0, 4).forEach(addPic); e.target.value = ''; };
   $('sheet').querySelectorAll('[data-u]').forEach(el => el.onclick = () => { keep(); store.set('last_back_handover', el.dataset.u); submit('handover', el.dataset.u); });
@@ -472,12 +477,12 @@ function hoCollect() {
   const pics = ho.pics.filter(x => x.st === 'ok').map(x => x.id);
   if (!pics.length) return { err: ho.pics.length ? 'อัปโหลดรูปไม่สำเร็จ ถ่ายใหม่อีกครั้ง' : '📷 ถ่ายรูปตอนส่งมอบก่อน' };
   if (!ho.to && !(k === 'parcel' && ho.track)) return { err: 'เลือก/พิมพ์ว่าส่งมอบให้ใคร' };
-  const short = info.ticks.some((t, i) => ho.got[i] < t.n);
+  const vis = hoVisible(), short = !vis.length || vis.some(i => ho.got[i] < info.ticks[i].n);
   if (short && !String(ho.reason || '').trim()) return { err: 'ติ๊กไม่ครบ ใส่เหตุผล' };
   const from = ho.from || store.get('freightFrom', '');
   if ((k === 'bus' || k === 'parcel') && /\d/.test(ho.freight || '') && Number(String(ho.freight).replace(/[^\d.]/g, '')) > 0 && !from) return { err: 'เลือกเครื่องที่เบิกค่าส่ง (WIN_xx)' };
   if (from && ho.freight) store.set('freightFrom', from);
-  return { p: { to: ho.to, track: ho.track || '', checks: ho.got.join(','), reason: ho.reason || '', freight: ho.freight || '', from: ho.freight ? from : '', pics: pics.join(',') } };
+  return { p: { to: ho.to, track: ho.track || '', checks: vis.map(i => ho.got[i]).join(','), with: ho.sel.join(','), reason: ho.reason || '', freight: ho.freight || '', from: ho.freight ? from : '', pics: pics.join(',') } };
 }
 // ย่อรูปเป็น JPEG ด้านยาว ≤1280px แล้วส่งขึ้นระบบ (POST text/plain — Apps Script ไม่ต้องขอ CORS ก่อน)
 function shrink(file) {
