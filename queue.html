@@ -317,6 +317,7 @@ function renderFront() {
 
 // ---------- จอส่งของ (v11.9) ทีวีจุดขึ้นของ: บิลที่ต้องส่งวันนี้ แยก 4 ประเภท การ์ดต่อลูกค้า ----------
 const SHIP_COLS = [['truck', '🚚 รถร้าน'], ['pickup', '🇱🇦 ขนส่งมารับ'], ['bus', '🚌 ฝากรถ'], ['parcel', '📮 พัสดุ']];
+const WALKIN_RE = /เงินสด|ทั่วไป|^สด$|ปลีก|หน้าร้าน|ลูกค้าสด|walk|cash|^-$/i;
 function renderShip() {
   if ($('main').children.length !== 4)
     $('main').innerHTML = SHIP_COLS.map(c => '<div class="col"><h2 class="h-' + c[0] + '"><span>' + c[1] + '<small id="sub-' + c[0] + '"></small></span><span class="n" id="n-' + c[0] + '">0</span></h2><div class="cards" id="c-' + c[0] + '"></div></div>').join('');
@@ -325,14 +326,14 @@ function renderShip() {
   let waitAll = 0, doneAll = 0;
   SHIP_COLS.forEach(([k]) => {
     const by = {};
-    mine.filter(b => b.kind === k).forEach(b => { const key = b.cust || b.bill; (by[key] = by[key] || []).push(b); });
+    mine.filter(b => b.kind === k).forEach(b => { const key = b.cust && !WALKIN_RE.test(b.cust) ? b.cust : b.bill; (by[key] = by[key] || []).push(b); });   // ลูกค้าเงินสด = คนละคน ไม่รวมการ์ด
     const cards = Object.keys(by).map(key => {
       const bs = by[key], wait = bs.filter(b => b.status === 'แพ็คแล้ว'), done = bs.filter(b => b.status === 'ส่งแล้ว'), load = bs.filter(b => b.status === 'ขึ้นรถแล้ว');
       const doing = bs.length - wait.length - done.length - load.length;
       const st = doing ? 'doing' : wait.length ? 'wait' : load.length ? (load.some(b => b.left) ? 'road' : 'load') : 'done';   // v11.10 รถร้าน: ขึ้นรถแล้ว / บนรถ
       const to = (bs.find(b => b.handTo) || {}).handTo || '';
       const pk = bs.map(b => b.pkg).filter(Boolean).join(' + ');
-      return { st: st, at: Math.min.apply(null, bs.map(b => b.created || 0)), html: '<div class="sc ' + st + '"><div class="c">' + (st === 'done' ? '✅ ' : st === 'wait' ? '⏳ ' : st === 'load' ? '📦 ' : st === 'road' ? '🚚 ' : '') + esc(custShort(key) || key) + '</div>' +
+      return { st: st, at: Math.min.apply(null, bs.map(b => b.created || 0)), html: '<div class="sc ' + st + '"><div class="c">' + (st === 'done' ? '✅ ' : st === 'wait' ? '⏳ ' : st === 'load' ? '📦 ' : st === 'road' ? '🚚 ' : '') + esc(key === bs[0].bill && bs[0].cust ? (custShort(bs[0].cust) || bs[0].cust) + ' · ' + String(key).replace(/\D/g, '').slice(-4) : custShort(key) || key) + '</div>' +
         '<div class="p">' + (st === 'doing' ? (bs.some(b => b.status === 'จัดเสร็จ') ? '🔍 รอเช็ค' : '👷 ยังจัดอยู่') + (bs.length > 1 ? ' · ' + bs.length + ' บิล' : '') : (st === 'load' ? 'ขึ้นรถแล้ว · ' : st === 'road' ? 'บนรถ · ' : '') + esc(pk || (bs.length + ' บิล'))) + '</div>' +
         (to && k !== 'truck' ? '<div class="w">' + (st === 'done' ? 'ส่งมอบแล้ว → ' : '→ ') + esc(to) + '</div>' : '') + '</div>' };
     }).sort((x, y) => ({ wait: 0, doing: 1, load: 2, road: 3, done: 4 }[x.st] - { wait: 0, doing: 1, load: 2, road: 3, done: 4 }[y.st]) || x.at - y.at);
