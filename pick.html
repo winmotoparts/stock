@@ -224,17 +224,18 @@ function getKey(ask) {
 }
 let keyAsked = false;   // ถามซ้ำแค่ครั้งเดียวต่อการเปิดหน้า (กันถามรัวตอนหลายคำขอผิดพร้อมกัน)
 function resetKey() { try { localStorage.removeItem('pickKey'); } catch (e) {} }
-async function api(params) {
+// v11.10: ส่งแบบ POST ได้ (ยอดเงิน/ของคืนไม่ไปอยู่ในลิงก์)
+const apiFetch = (p, post) => post ? fetch(API_URL, { method: 'POST', body: JSON.stringify(p) }) : fetch(API_URL + '?' + new URLSearchParams(p).toString());
+async function api(params, post) {
   if (/ตรงนี้/.test(API_URL)) { toast('ยังไม่ได้ใส่ลิงก์ API_URL ใน pick.html', true); throw new Error('no url'); }
   if (devTok()) {   // v11.1: มือถือที่มีลิงก์ส่วนตัว ไม่ต้องใช้รหัสหน้าเว็บ
-    const rd = await (await fetch(API_URL + '?' + new URLSearchParams(Object.assign({ dev: devTok() }, params)).toString())).json();
+    const rd = await (await apiFetch(Object.assign({ dev: devTok() }, params), post)).json();
     if (rd && rd.devBad) { store.set('devBadTok', devTok()); try { localStorage.removeItem('devTok'); } catch (e) {} store.set('dev', ''); alert(rd.err); location.replace(location.pathname); throw new Error('no url'); }
     return rd;
   }
   const key = getKey();
   if (!key) { toast('ยังไม่ได้ใส่รหัสหน้าเว็บ — แตะ 👤 แล้วกด 🔑 ใส่รหัส', true); throw new Error('no url'); }
-  const q = new URLSearchParams(Object.assign({ key: key }, params));
-  const res = await fetch(API_URL + '?' + q.toString());
+  const res = await apiFetch(Object.assign({ key: key }, params), post);
   const r = await res.json();
   if (r && !r.ok && /รหัสหน้าเว็บ/.test(r.err || '')) {   // รหัสผิด/ถูกเปลี่ยน: ลบรหัสในเครื่อง ครั้งหน้าถามใหม่
     resetKey();
@@ -586,8 +587,9 @@ function renderTruck() {
 function openStop(stop) {
   if (!stop) return;
   if (stop.state === 'done') return toast('✅ ' + (stop.cust || '') + ' ส่งแล้ว');
-  if (!tk || tk.key !== stop.key || tk.mode !== (stop.state === 'wait' ? 'load' : 'deliver'))
-    tk = { key: stop.key, stop: stop, mode: stop.state === 'wait' ? 'load' : 'deliver', got: stop.ticks.map(() => 0), reason: '', pics: [],
+  const sig = stop.key + '#' + stop.bills.map(b => b.bill + ':' + b.st).join(',');   // บิลในร้านเปลี่ยน → เริ่มแผงใหม่ (ไม่ใช้ข้อมูลเก่า)
+  if (!tk || tk.sig !== sig)
+    tk = { sig: sig, key: stop.key, stop: stop, mode: stop.state === 'wait' ? 'load' : 'deliver', got: stop.ticks.map(() => 0), reason: '', pics: [],
       pay: Object.fromEntries(stop.bills.filter(b => b.st === 'ขึ้นรถแล้ว').map(b => [b.bill, { m: stop.pay || '', amt: '', ref: '' }])), ret: false, items: [{ t: '', n: 1, why: '' }], fail: false };
   renderStop();
 }
@@ -656,6 +658,7 @@ async function tkPic(file) {
   } catch (e) { x.st = 'err'; toast('อัปโหลดรูปไม่สำเร็จ ลองใหม่', true); }
   if (tk === mine && $('modal').classList.contains('show')) renderStop();
 }
+const thaiNum = v => String(v == null ? '' : v).replace(/[๐-๙]/g, d => '๐๑๒๓๔๕๖๗๘๙'.indexOf(d));   // เลขไทย → เลขอารบิก
 function tkCollect(a) {
   const s = tk.stop;
   if (a === 'load') {
@@ -672,9 +675,10 @@ function tkCollect(a) {
   for (const b of Object.keys(tk.pay)) {
     const y = tk.pay[b];
     if (!y.m) return { err: 'เลือกการจ่ายเงินของบิล ' + shortBill(b) };
-    if ((y.m === 'cash' || y.m === 'transfer') && !(Number(String(y.amt).replace(/[^\d.]/g, '')) > 0)) return { err: 'ใส่ยอดเงินของบิล ' + shortBill(b) };
+    const amt = thaiNum(y.amt);
+    if ((y.m === 'cash' || y.m === 'transfer') && !(Number(amt.replace(/[^\d.]/g, '')) > 0)) return { err: 'ใส่ยอดเงินของบิล ' + shortBill(b) };
     if (y.m === 'old' && !String(y.ref).trim()) return { err: 'ใส่เลขบิลเก่าของบิล ' + shortBill(b) };
-    pay.push({ bill: b, m: y.m, amt: y.amt, ref: y.ref });
+    pay.push({ bill: b, m: y.m, amt: y.m === 'cash' || y.m === 'transfer' ? amt : '', ref: y.m === 'old' ? y.ref : '' });
   }
   const items = tk.ret ? tk.items.filter(i => String(i.t).trim()) : [];
   if (tk.ret && !items.length) return { err: 'ใส่รายการของคืน หรือแตะ "มีของคืน" อีกครั้งเพื่อยกเลิก' };
@@ -693,11 +697,13 @@ async function tkSubmit(a, uid, force) {
   if (force) p.force = '1';
   busy = true;
   try {
-    let r = await api(p);
-    if (!r.ok && r.busy) { toast('⏳ ระบบไม่ว่าง กำลังลองใหม่…'); await new Promise(z => setTimeout(z, 2000)); r = await api(p); }
+    const post = a === 'deliver';
+    let r = await api(p, post);
+    if (!r.ok && r.busy) { toast('⏳ ระบบไม่ว่าง กำลังลองใหม่…'); await new Promise(z => setTimeout(z, 2000)); r = await api(p, post); }
     if (!r.ok && r.need === 'force') { busy = false; if (confirm(r.warn)) return tkSubmit(a, uid, true); return; }
     if (!r.ok) { beep(false); return toast(r.err, true); }
     store.set('last_truck', uid); beep(true);
+    if (r.already) { toast(r.msg || '✅ บันทึกไปแล้ว'); tk = null; closeModal(); loadTruck(); return; }
     toast(a === 'load' ? '🚚 ขึ้นรถแล้ว · ' + (tk.stop.cust || '') : a === 'depart' ? '🚚 รถออกแล้ว' : a === 'fail' ? '🚫 บันทึกส่งไม่ได้ · กลับไปรอรอบหน้า' : '✅ ส่งถึงแล้ว · ' + (tk.stop.cust || ''));
     tk = null; closeModal(); loadTruck();
   } catch (e) { if (e.message !== 'no url') toast('บันทึกไม่สำเร็จ ลองอีกครั้ง', true); }
