@@ -590,7 +590,7 @@ function openStop(stop) {
   const sig = stop.key + '#' + stop.bills.map(b => b.bill + ':' + b.st).join(',');   // บิลในร้านเปลี่ยน → เริ่มแผงใหม่ (ไม่ใช้ข้อมูลเก่า)
   if (!tk || tk.sig !== sig)
     tk = { sig: sig, key: stop.key, stop: stop, mode: stop.state === 'wait' ? 'load' : 'deliver', got: stop.ticks.map(() => 0), reason: '', pics: [],
-      pay: Object.fromEntries(stop.bills.filter(b => b.st === 'ขึ้นรถแล้ว').map(b => [b.bill, { m: stop.pay || '', amt: '', ref: '' }])), ret: false, items: [{ t: '', n: 1, why: '' }], fail: false };
+      pay: Object.fromEntries(stop.bills.filter(b => b.st === 'ขึ้นรถแล้ว').map(b => [b.bill, { m: stop.pay || '', amt: '', ref: '' }])), ret: false, items: [{ t: '', n: 1, why: '' }], fail: false, all: '', allAmt: '' };
   renderStop();
 }
 function tkWhoHtml(label) {
@@ -614,10 +614,13 @@ function renderStop() {
     const loaded = s.bills.filter(b => b.st === 'ขึ้นรถแล้ว');
     body = '<h2>📷 รูปตอนส่งถึง</h2><div class="pics" id="pics">' + tk.pics.map(x => '<div style="background-image:url(' + x.url + ')"><span>' + (x.st === 'ok' ? '✅' : x.st === 'err' ? '❌' : '⏳') + '</span></div>').join('') + '</div>' +
       '<label class="toggle" style="display:block;text-align:center">📷 ถ่ายรูป / เลือกรูป<input type="file" id="picIn" accept="image/*" capture="environment" multiple style="display:none"></label>' +
-      '<h2>💰 การจ่ายเงิน</h2>' + loaded.map(b => { const y = tk.pay[b.bill] || {};
+      '<h2>💰 การจ่ายเงิน</h2>' + (loaded.length > 1 ? '<div class="box" style="padding:10px;border:2px solid #1d4ed8;box-shadow:none"><b>⚡ ใช้กับทุกบิล (' + loaded.length + ' บิล)</b>' +
+        '<div class="opts" id="payAll">' + PAY_BTN.map(p => '<button data-m="' + p[0] + '"' + (tk.all === p[0] ? ' class="on"' : '') + '>' + p[1] + '</button>').join('') + '</div>' +
+        (tk.all === 'cash' || tk.all === 'transfer' ? '<input type="text" inputmode="decimal" id="allAmt" placeholder="ยอดรวมทุกบิล (บาท)" value="' + esc(tk.allAmt) + '">' : '') + '</div>' : '') +
+      loaded.map(b => { const y = tk.pay[b.bill] || {}, inAll = tkInAll(y);
         return '<div class="box" style="padding:10px;border:2px solid var(--line);box-shadow:none"><b>บิล ' + esc(shortBill(b.bill)) + '</b>' + (b.pkg ? ' <span class="hint">' + esc(b.pkg) + '</span>' : '') +
           '<div class="opts" data-pb="' + esc(b.bill) + '">' + PAY_BTN.map(p => '<button data-m="' + p[0] + '"' + (y.m === p[0] ? ' class="on"' : '') + '>' + p[1] + '</button>').join('') + '</div>' +
-          (y.m === 'cash' || y.m === 'transfer' ? '<input type="text" inputmode="decimal" data-amt="' + esc(b.bill) + '" placeholder="ยอดเงิน (บาท)" value="' + esc(y.amt) + '">' : '') +
+          (inAll ? '<div class="meta">รวมอยู่ในยอดรวมด้านบน</div>' : y.m === 'cash' || y.m === 'transfer' ? '<input type="text" inputmode="decimal" data-amt="' + esc(b.bill) + '" placeholder="ยอดเงิน (บาท)" value="' + esc(y.amt) + '">' : '') +
           (y.m === 'old' ? '<input type="text" data-ref="' + esc(b.bill) + '" placeholder="เลขบิลเก่าที่จ่ายรวม" value="' + esc(y.ref) + '">' : '') + '</div>'; }).join('') +
       '<button class="toggle' + (tk.ret ? ' on' : '') + '" id="tkRet">' + (tk.ret ? '↩️ มีของคืน ✓' : '↩️ มีของคืน? (แตะถ้ามี)') + '</button>' +
       (tk.ret ? tk.items.map((it, i) => '<div class="row" style="margin-top:8px;gap:6px"><input type="text" data-it="' + i + '" data-f="t" placeholder="รายการ" value="' + esc(it.t) + '" style="flex:3">' +
@@ -632,6 +635,7 @@ function renderStop() {
   $('xBtn').onclick = closeModal;
   const keep = () => {
     if ($('tkReason')) tk.reason = $('tkReason').value;
+    if ($('allAmt')) tk.allAmt = $('allAmt').value;
     document.querySelectorAll('[data-amt]').forEach(i => { tk.pay[i.dataset.amt].amt = i.value; });
     document.querySelectorAll('[data-ref]').forEach(i => { tk.pay[i.dataset.ref].ref = i.value; });
     document.querySelectorAll('[data-it]').forEach(i => { tk.items[+i.dataset.it][i.dataset.f] = i.value; });
@@ -639,6 +643,9 @@ function renderStop() {
   document.querySelectorAll('#ticks [data-t]').forEach(b => b.onclick = () => { keep(); const i = +b.dataset.t; tk.got[i] = Math.max(0, Math.min(s.ticks[i].n, tk.got[i] + +b.dataset.d)); renderStop(); });
   if ($('allOk')) $('allOk').onclick = () => { keep(); tk.got = s.ticks.map(t => t.n); renderStop(); };
   document.querySelectorAll('[data-pb] [data-m]').forEach(b => b.onclick = () => { keep(); tk.pay[b.parentNode.dataset.pb].m = b.dataset.m; renderStop(); });
+  document.querySelectorAll('#payAll [data-m]').forEach(b => b.onclick = () => { keep(); const m = b.dataset.m;
+    tk.all = tk.all === m ? '' : m; if (tk.all) Object.keys(tk.pay).forEach(k => { tk.pay[k].m = m; }); renderStop(); });
+  if ($('allAmt')) $('allAmt').oninput = () => { tk.allAmt = $('allAmt').value; };
   document.querySelectorAll('[data-amt],[data-ref],[data-it],#tkReason').forEach(i => i.oninput = keep);
   if ($('tkRet')) $('tkRet').onclick = () => { keep(); tk.ret = !tk.ret; renderStop(); };
   if ($('tkAddIt')) $('tkAddIt').onclick = () => { keep(); tk.items.push({ t: '', n: 1, why: '' }); renderStop(); };
@@ -658,6 +665,7 @@ async function tkPic(file) {
   } catch (e) { x.st = 'err'; toast('อัปโหลดรูปไม่สำเร็จ ลองใหม่', true); }
   if (tk === mine && $('modal').classList.contains('show')) renderStop();
 }
+const tkInAll = y => !!(tk && (tk.all === 'cash' || tk.all === 'transfer') && y && y.m === tk.all);   // บิลที่ใช้ยอดรวม
 const thaiNum = v => String(v == null ? '' : v).replace(/[๐-๙]/g, d => '๐๑๒๓๔๕๖๗๘๙'.indexOf(d));   // เลขไทย → เลขอารบิก
 function tkCollect(a) {
   const s = tk.stop;
@@ -671,9 +679,11 @@ function tkCollect(a) {
   if (tk.pics.some(x => x.st === 'up')) return { err: '⏳ รอรูปอัปโหลดเสร็จก่อน' };
   const pics = tk.pics.filter(x => x.st === 'ok').map(x => x.id);
   if (!pics.length) return { err: tk.pics.length ? 'อัปโหลดรูปไม่สำเร็จ ถ่ายใหม่อีกครั้ง' : '📷 ถ่ายรูปตอนส่งถึงก่อน' };
-  const pay = [];
+  const pay = [], allBills = Object.keys(tk.pay).filter(b => tkInAll(tk.pay[b])), allAmt = thaiNum(tk.allAmt);
+  if (allBills.length && !(Number(allAmt.replace(/[^\d.]/g, '')) > 0)) return { err: 'ใส่ยอดรวมทุกบิล' };
   for (const b of Object.keys(tk.pay)) {
     const y = tk.pay[b];
+    if (allBills.includes(b)) { pay.push(b === allBills[0] ? { bill: b, m: y.m, amt: allAmt, ref: '' } : { bill: b, m: y.m, amt: '', ref: '', with: allBills[0] }); continue; }
     if (!y.m) return { err: 'เลือกการจ่ายเงินของบิล ' + shortBill(b) };
     const amt = thaiNum(y.amt);
     if ((y.m === 'cash' || y.m === 'transfer') && !(Number(amt.replace(/[^\d.]/g, '')) > 0)) return { err: 'ใส่ยอดเงินของบิล ' + shortBill(b) };
