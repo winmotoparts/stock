@@ -18,6 +18,7 @@
   .seg { display:flex; background:#374151; border-radius:10px; overflow:hidden; }
   .seg button { border:0; background:none; color:#d1d5db; padding:8px 14px; font:inherit; font-weight:600; }
   .seg button.on { background:#fbbf24; color:#111827; }
+  .seg button { white-space:nowrap; } @media (max-width:440px) { header h1 { font-size:16px; } .seg button { padding:8px 9px; } }
   main { max-width:760px; margin:0 auto; padding:12px; }
   .box { background:var(--card); border-radius:14px; padding:14px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
   #reader { width:100%; border-radius:10px; overflow:hidden; }
@@ -88,7 +89,7 @@
 <header>
   <h1>📦 สแกนใบจัด</h1>
   <button class="who" id="whoBtn">👤</button>
-  <div class="seg"><button id="stFront">หน้าร้าน</button><button id="stBack">หลังร้าน</button></div>
+  <div class="seg"><button id="stFront">หน้าร้าน</button><button id="stBack">หลังร้าน</button><button id="stTruck">🚚 รถ</button></div>
 </header>
 <main>
   <div class="box">
@@ -112,7 +113,8 @@
 
   <div class="box" id="readyBox" style="display:none"><h2>✅ พร้อมรับสินค้า <span class="hint">แตะเลขคิวตอนส่งของให้ลูกค้า</span></h2><div class="tiles" id="ready"></div></div>
 
-  <div class="box"><h2 id="boardTitle">รายการค้าง</h2><div class="list" id="board"></div></div>
+  <div class="box" id="truckBox" style="display:none"></div>
+  <div class="box" id="boardBox"><h2 id="boardTitle">รายการค้าง</h2><div class="list" id="board"></div></div>
 </main>
 
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
@@ -124,7 +126,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbwSApgfF0Xwd7N7d7OXpuo1
 // รหัสหน้าเว็บ (PICK_KEY) ไม่เก็บในไฟล์นี้แล้ว — เปิดหน้าเว็บครั้งแรก ระบบจะถามรหัส แล้วเครื่องจำไว้เอง
 // =====================
 
-const LABEL = { undo:'↩️ กดผิด ย้อนกลับเข้าคิว', next:'▶️ รับบิลถัดไป', heavy:'💪 ของหนัก ส่งต่อ', queue:'📥 ส่งเข้าคิวจัด', front:'🏁 จบที่หน้าร้าน', take:'▶️ รับจัด', picked:'✅ จัดเสร็จ', packed:'📦 แพ็คแล้ว', ship:'🚚 ส่งแล้ว', handover:'🤝 ส่งมอบ', short:'⚠️ ของขาด', redo:'🔁 จัดผิด' };
+const LABEL = { undo:'↩️ กดผิด ย้อนกลับเข้าคิว', next:'▶️ รับบิลถัดไป', heavy:'💪 ของหนัก ส่งต่อ', queue:'📥 ส่งเข้าคิวจัด', front:'🏁 จบที่หน้าร้าน', take:'▶️ รับจัด', picked:'✅ จัดเสร็จ', packed:'📦 แพ็คแล้ว', ship:'🚚 ส่งแล้ว', handover:'🤝 ส่งมอบ', load:'🚚 ขึ้นรถ', deliver:'✅ ส่งถึง', fail:'🚫 ส่งไม่ได้', short:'⚠️ ของขาด', redo:'🔁 จัดผิด' };
 const METHODS = ['รถร้าน', 'ขนส่ง', 'รถประจำทาง', 'รับเอง'];
 const CARRIERS = ['KERRY', 'FLASH', 'J&T', 'ไปรษณีย์ไทย', 'SPX', 'เจ้สั้น', 'รถตู้', 'รถบัส', 'อื่นๆ'];
 const PKGS = ['1 กล่อง', '2 กล่อง', '3 กล่อง', '1 ถุง', '1 กระสอบ', '1 มัด'];
@@ -197,7 +199,7 @@ $('whoBtn').onclick = () => openDevice();
 let heavyFlag = false, simple = false;
 // เกินเวลาไหม: ด่วน/ช่าง/ส่งใกล้ = รอเกิน X นาที (ยังไม่แพ็ค) · รถร้าน/ขนส่ง = เลยเวลาที่ต้องแพ็คเสร็จ
 function lateInfo(b) {
-  const a = b.alert || {}, done = ['แพ็คแล้ว', 'ส่งแล้ว', 'ยกเลิก'].includes(b.status);
+  const a = b.alert || {}, done = ['แพ็คแล้ว', 'ขึ้นรถแล้ว', 'ส่งแล้ว', 'ยกเลิก'].includes(b.status);
   if (a.mode === 'wait') { const m = mins(b.created); return { late: !done && m !== null && m >= a.min, text: done || m === null ? '' : 'รอ ' + m + ' นาที' }; }
   if (a.mode === 'due') return { late: !done && Date.now() >= a.at, text: done ? '' : 'แพ็คก่อน ' + hm(a.at) + (a.note ? ' (' + a.note + ')' : '') };
   return { late: false, text: a.note || '' };
@@ -244,12 +246,15 @@ async function api(params) {
 
 function setStation(s) {
   station = s; store.set('station', s);
-  $('stFront').className = s === 'front' ? 'on' : ''; $('stBack').className = s === 'back' ? 'on' : '';
+  $('stFront').className = s === 'front' ? 'on' : ''; $('stBack').className = s === 'back' ? 'on' : ''; $('stTruck').className = s === 'truck' ? 'on' : '';
+  $('truckBox').style.display = s === 'truck' ? 'block' : 'none'; $('boardBox').style.display = s === 'truck' ? 'none' : 'block';
+  if (s === 'truck') { $('nextBox').style.display = 'none'; $('readyBox').style.display = 'none'; renderTruck(); loadTruck(); }
   $('boardTitle').textContent = s === 'front' ? 'รอจัด / กำลังจัด' : 'รอเช็ค · แพ็คแล้วรอส่ง';
   renderBoard(); if (current) renderCard(current);
 }
 $('stFront').onclick = () => setStation('front');
 $('stBack').onclick = () => setStation('back');
+$('stTruck').onclick = () => setStation('truck');
 
 // ---------- สแกน ----------
 // src: 'cam' = กล้อง (อ่านภาษาไทยได้ครบ) · 'kb' = เครื่องยิง/พิมพ์ (ภาษาไทยหายหรือมั่ว)
@@ -269,6 +274,7 @@ async function onCode(code, src) {
     if (!r.ok) { beep(false); toast(r.err, true); $('card').style.display = 'none'; return; }
     if (r.isNew && kbLost) { beep(false); showGarbled('⚠️ เครื่องยิงอ่านภาษาไทยในใบจัดไม่ได้ (ประเภทขนส่ง)\nบิลใหม่ให้สแกนครั้งแรกด้วย 📷 กล้อง · ครั้งต่อไปใช้เครื่องยิงได้ตามปกติ'); return; }
     current = Object.assign(r.bill, { code: code, isNew: !!r.isNew, handover: r.handover || null });
+    if (station === 'truck' && r.bill.kind === 'truck' && ['แพ็คแล้ว', 'ขึ้นรถแล้ว'].includes(r.bill.status)) { $('card').style.display = 'none'; return goTruck(r.bill.bill); }
     renderCard(current);
   } catch (e) { if (e.message !== 'no url') toast('เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ต', true); }
 }
@@ -335,7 +341,7 @@ $('camBtn').onclick = toggleCam;
 // ---------- การ์ดบิล ----------
 function renderCard(b) {
   const late = b.taken && !b.picked && mins(b.taken) >= slowMin, li = lateInfo(b);
-  const order = station !== 'front' ? ['handover', 'picked', 'packed', 'ship', 'redo', 'short', 'take']
+  const order = station !== 'front' ? ['handover', 'load', 'deliver', 'picked', 'packed', 'ship', 'redo', 'short', 'take']
     : b.status === 'จัดเสร็จ' ? ['front', 'packed', 'redo']                              // ลูกค้ารีบ: หน้าร้านเช็คเองแล้วส่งมอบ
     : (b.acts || []).includes('queue') ? ['queue', 'front']                             // บิลใหม่: หน้าร้านเลือกแค่ เข้าคิว / จบหน้าร้าน (กันกดจัดเสร็จผิด)
     : ['take', 'picked', 'short', 'packed', 'front', 'heavy'];                          // คนจัด: ปุ่มหลักคือ รับจัด / จัดเสร็จ
@@ -369,7 +375,7 @@ function renderCard(b) {
     t.onclick = () => { heavyFlag = !heavyFlag; t.classList.toggle('on', heavyFlag); t.textContent = heavyFlag ? '💪 ของหนัก ✓ (แตะอีกครั้งเพื่อยกเลิก)' : '💪 บิลนี้มีของหนัก (แตะก่อนกดส่งเข้าคิว)'; };
     $('card').appendChild(t);
   }
-  $('card').querySelectorAll('[data-a]').forEach(el => el.onclick = () => el.dataset.a === 'queue' ? submit('queue', '') : el.dataset.a === 'handover' ? openHandover() : openAction(el.dataset.a));
+  $('card').querySelectorAll('[data-a]').forEach(el => el.onclick = () => el.dataset.a === 'queue' ? submit('queue', '') : el.dataset.a === 'handover' ? openHandover() : ['load', 'deliver', 'fail'].includes(el.dataset.a) ? goTruck(b.bill) : openAction(el.dataset.a));
   if (b.undo && !lock) {
     const u = document.createElement('button'); u.className = 'ghost'; u.style.cssText = 'width:100%;margin-top:10px;color:#b91c1c';
     u.textContent = LABEL.undo; u.onclick = () => { if (confirm('ย้อนบิล ' + (qLabel(b)) + ' กลับเป็น "รอจัด"?\n(ล้างชื่อคนจัด/เช็ค/ส่ง ของบิลนี้)')) openAction('undo'); };
@@ -553,6 +559,158 @@ async function submit(a, uid, force, quick, retry) {
   finally { busy = false; document.body.style.cursor = ''; }
 }
 
+// ---------- v11.10: 🚚 รถร้าน — ขึ้นรถ / รถออก / ส่งถึง ----------
+const TK_STATE = { wait: ['⏳ รอขึ้นรถ', '#fef3c7', '#92400e'], loaded: ['📦 ขึ้นรถแล้ว', '#dbeafe', '#1e40af'], ontruck: ['🚚 บนรถ', '#e0e7ff', '#3730a3'], done: ['✅ ส่งแล้ว', '#dcfce7', '#166534'] };
+const PAY_BTN = [['cash', '💵 เงินสด'], ['transfer', '📲 โอนแล้ว'], ['wait', '⏳ รอโอน'], ['old', '📚 บิลเก่า'], ['credit', '🧾 เครดิต']];
+let tr = null, tk = null;   // tr = ข้อมูลรถวันนี้ · tk = แผงที่เปิดอยู่
+async function loadTruck() {
+  try {
+    const r = await api({ api: 'truck' });
+    if (!r.ok) { $('truckBox').innerHTML = '<div class="warnbox">' + esc(/ไม่รู้จักคำสั่ง/.test(r.err || '') ? '⚠️ บอทยังไม่ได้อัปเดตเป็น v11.10 (บอกหัวหน้า)' : r.err) + '</div>'; return; }
+    tr = r; renderTruck();
+  } catch (e) {}
+}
+function tkChip(st) { const x = TK_STATE[st] || TK_STATE.wait; return '<span class="chip" style="background:' + x[1] + ';color:' + x[2] + '">' + x[0] + '</span>'; }
+function renderTruck() {
+  if (!tr) { $('truckBox').innerHTML = '<div class="hint">กำลังโหลด…</div>'; return; }
+  const s = tr.stops, n = st => s.filter(x => x.state === st).length;
+  $('truckBox').innerHTML = '<h2>🚚 รถร้านวันนี้ ' + (tr.truckDay ? '<span class="hint">รถออก ' + esc(tr.leave || '') + '</span>' : '<span class="hint">วันนี้ไม่มีรอบรถ</span>') + '</h2>' +
+    '<div class="meta">ขึ้นรถแล้ว ' + (s.length - n('wait')) + '/' + s.length + ' ร้าน' + (tr.left ? ' · 🚚 ออก ' + hm(tr.leftAt) + (tr.driver ? ' (' + esc(tr.driver) + ')' : '') : '') + ' · ส่งแล้ว ' + n('done') + '</div>' +
+    (n('loaded') ? '<button class="big" id="tkGo" style="margin:10px 0;background:#1d4ed8">🚚 รถออก (' + n('loaded') + ' ร้าน)</button>' : '') +
+    (s.length ? '<div class="list">' + s.map((x, i) => '<button class="toggle" data-k="' + i + '" style="text-align:left;display:flex;justify-content:space-between;gap:8px;align-items:center">' +
+      '<span><b>' + esc(x.cust || shortBill(x.bills[0].bill)) + '</b><br><span class="hint">' + x.bills.map(b => esc(shortBill(b.bill)) + (b.pkg ? ' · ' + esc(b.pkg) : '')).join('<br>') + '</span></span>' + tkChip(x.state) + '</button>').join('') + '</div>'
+      : '<div class="meta">ยังไม่มีบิลรถร้านที่แพ็คแล้ว</div>');
+  $('truckBox').querySelectorAll('[data-k]').forEach(b => b.onclick = () => openStop(tr.stops[+b.dataset.k]));
+  if ($('tkGo')) $('tkGo').onclick = () => tkWho('depart');
+}
+function openStop(stop) {
+  if (!stop) return;
+  if (stop.state === 'done') return toast('✅ ' + (stop.cust || '') + ' ส่งแล้ว');
+  if (!tk || tk.key !== stop.key || tk.mode !== (stop.state === 'wait' ? 'load' : 'deliver'))
+    tk = { key: stop.key, stop: stop, mode: stop.state === 'wait' ? 'load' : 'deliver', got: stop.ticks.map(() => 0), reason: '', pics: [],
+      pay: Object.fromEntries(stop.bills.filter(b => b.st === 'ขึ้นรถแล้ว').map(b => [b.bill, { m: stop.pay || '', amt: '', ref: '' }])), ret: false, items: [{ t: '', n: 1, why: '' }], fail: false };
+  renderStop();
+}
+function tkWhoHtml(label) {
+  const mine = me(), lastS = staff.find(s => s.uid === store.get('last_truck', ''));
+  return mine ? '<button class="big" data-u="' + mine.uid + '" style="margin-top:14px;width:100%">' + label + ' (' + esc(mine.name) + ')</button>' :
+    '<h2 style="margin-top:12px">ใครกด? (แตะชื่อเพื่อบันทึก)</h2><div class="names">' + (lastS ? '<button class="last" data-u="' + lastS.uid + '">⭐ ' + esc(lastS.name) + '</button>' : '') +
+    staff.map(s => '<button data-u="' + s.uid + '">' + esc(s.name) + '</button>').join('') + '</div>';
+}
+function renderStop() {
+  const s = tk.stop, short = !s.ticks.length || s.ticks.some((t, i) => tk.got[i] < t.n), multi = s.bills.length > 1;
+  const ticks = '<div id="ticks">' + s.ticks.map((t, i) => '<div class="tick ' + (tk.got[i] >= t.n ? 'ok' : tk.got[i] ? 'bad' : '') + '"><div class="lb">' + esc(t.u) + (multi ? ' <small>บิล ' + esc(shortBill(t.bill)) + '</small>' : '') + '</div>' +
+    '<button data-t="' + i + '" data-d="-1">−</button><div class="n">' + tk.got[i] + '/' + t.n + '</div><button data-t="' + i + '" data-d="1">+</button></div>').join('') + '</div>' +
+    (s.ticks.length ? '<button class="ghost" id="allOk" style="width:100%;margin-top:8px">✔️ ครบทุกอย่าง</button>' : '<div class="meta">ไม่ได้บันทึกจำนวนหีบห่อตอนแพ็ค</div>');
+  let body = '';
+  if (tk.mode === 'load') {
+    body = '<h2>ติ๊กจำนวนที่ขึ้นรถ</h2>' + ticks + (short ? '<input type="text" id="tkReason" placeholder="⚠️ ไม่ครบ เพราะอะไร (จำเป็น)" style="margin-top:8px;border-color:var(--bad)" value="' + esc(tk.reason) + '">' : '') + tkWhoHtml('🚚 ขึ้นรถ');
+  } else if (tk.fail) {
+    body = '<h2>🚫 ส่งไม่ได้ เพราะอะไร</h2><input type="text" id="tkReason" placeholder="เช่น ร้านปิด / ไม่มีคนรับ" value="' + esc(tk.reason) + '">' +
+      '<div class="meta">บิลจะกลับไปรอรอบหน้า และแจ้งหัวหน้า</div><button class="ghost" id="tkBack" style="width:100%;margin-top:8px">↩️ กลับไปหน้าส่งถึง</button>' + tkWhoHtml('🚫 ยืนยันส่งไม่ได้');
+  } else {
+    const loaded = s.bills.filter(b => b.st === 'ขึ้นรถแล้ว');
+    body = '<h2>📷 รูปตอนส่งถึง</h2><div class="pics" id="pics">' + tk.pics.map(x => '<div style="background-image:url(' + x.url + ')"><span>' + (x.st === 'ok' ? '✅' : x.st === 'err' ? '❌' : '⏳') + '</span></div>').join('') + '</div>' +
+      '<label class="toggle" style="display:block;text-align:center">📷 ถ่ายรูป / เลือกรูป<input type="file" id="picIn" accept="image/*" capture="environment" multiple style="display:none"></label>' +
+      '<h2>💰 การจ่ายเงิน</h2>' + loaded.map(b => { const y = tk.pay[b.bill] || {};
+        return '<div class="box" style="padding:10px;border:2px solid var(--line);box-shadow:none"><b>บิล ' + esc(shortBill(b.bill)) + '</b>' + (b.pkg ? ' <span class="hint">' + esc(b.pkg) + '</span>' : '') +
+          '<div class="opts" data-pb="' + esc(b.bill) + '">' + PAY_BTN.map(p => '<button data-m="' + p[0] + '"' + (y.m === p[0] ? ' class="on"' : '') + '>' + p[1] + '</button>').join('') + '</div>' +
+          (y.m === 'cash' || y.m === 'transfer' ? '<input type="text" inputmode="decimal" data-amt="' + esc(b.bill) + '" placeholder="ยอดเงิน (บาท)" value="' + esc(y.amt) + '">' : '') +
+          (y.m === 'old' ? '<input type="text" data-ref="' + esc(b.bill) + '" placeholder="เลขบิลเก่าที่จ่ายรวม" value="' + esc(y.ref) + '">' : '') + '</div>'; }).join('') +
+      '<button class="toggle' + (tk.ret ? ' on' : '') + '" id="tkRet">' + (tk.ret ? '↩️ มีของคืน ✓' : '↩️ มีของคืน? (แตะถ้ามี)') + '</button>' +
+      (tk.ret ? tk.items.map((it, i) => '<div class="row" style="margin-top:8px;gap:6px"><input type="text" data-it="' + i + '" data-f="t" placeholder="รายการ" value="' + esc(it.t) + '" style="flex:3">' +
+        '<input type="text" inputmode="numeric" data-it="' + i + '" data-f="n" value="' + esc(it.n) + '" style="flex:1;min-width:50px">' +
+        '<input type="text" data-it="' + i + '" data-f="why" placeholder="เหตุผล" value="' + esc(it.why) + '" style="flex:2"></div>').join('') +
+        '<button class="ghost" id="tkAddIt" style="width:100%;margin-top:6px">➕ เพิ่มรายการ</button><div class="meta">รูปของคืน: ถ่ายรวมกับรูปด้านบนได้</div>' : '') +
+      tkWhoHtml('✅ ส่งสำเร็จ') + '<button class="ghost" id="tkFail" style="width:100%;margin-top:10px;color:#b91c1c">🚫 ส่งไม่ได้</button>';
+  }
+  $('sheet').innerHTML = '<div class="row" style="justify-content:space-between"><h2 style="margin:0">' + (tk.mode === 'load' ? '🚚 ขึ้นรถ' : '✅ ส่งถึง') + '</h2><button class="ghost" id="xBtn">✕</button></div>' +
+    '<div class="hohead"><b>' + esc(s.cust || '-') + '</b><br>🧾 ' + s.bills.map(b => esc(shortBill(b.bill)) + (b.checker ? ' (' + esc(b.checker) + ' เช็ค)' : '')).join(', ') + '</div>' + body;
+  $('modal').classList.add('show');
+  $('xBtn').onclick = closeModal;
+  const keep = () => {
+    if ($('tkReason')) tk.reason = $('tkReason').value;
+    document.querySelectorAll('[data-amt]').forEach(i => { tk.pay[i.dataset.amt].amt = i.value; });
+    document.querySelectorAll('[data-ref]').forEach(i => { tk.pay[i.dataset.ref].ref = i.value; });
+    document.querySelectorAll('[data-it]').forEach(i => { tk.items[+i.dataset.it][i.dataset.f] = i.value; });
+  };
+  document.querySelectorAll('#ticks [data-t]').forEach(b => b.onclick = () => { keep(); const i = +b.dataset.t; tk.got[i] = Math.max(0, Math.min(s.ticks[i].n, tk.got[i] + +b.dataset.d)); renderStop(); });
+  if ($('allOk')) $('allOk').onclick = () => { keep(); tk.got = s.ticks.map(t => t.n); renderStop(); };
+  document.querySelectorAll('[data-pb] [data-m]').forEach(b => b.onclick = () => { keep(); tk.pay[b.parentNode.dataset.pb].m = b.dataset.m; renderStop(); });
+  document.querySelectorAll('[data-amt],[data-ref],[data-it],#tkReason').forEach(i => i.oninput = keep);
+  if ($('tkRet')) $('tkRet').onclick = () => { keep(); tk.ret = !tk.ret; renderStop(); };
+  if ($('tkAddIt')) $('tkAddIt').onclick = () => { keep(); tk.items.push({ t: '', n: 1, why: '' }); renderStop(); };
+  if ($('tkFail')) $('tkFail').onclick = () => { keep(); tk.fail = true; renderStop(); };
+  if ($('tkBack')) $('tkBack').onclick = () => { keep(); tk.fail = false; renderStop(); };
+  if ($('picIn')) $('picIn').onchange = e => { keep(); Array.from(e.target.files || []).slice(0, 4).forEach(f => tkPic(f)); e.target.value = ''; };
+  $('sheet').querySelectorAll('[data-u]').forEach(el => el.onclick = () => { keep(); tkSubmit(tk.mode === 'load' ? 'load' : tk.fail ? 'fail' : 'deliver', el.dataset.u); });
+}
+async function tkPic(file) {
+  const x = { st: 'up', url: '', id: '' }, mine = tk; tk.pics.push(x);
+  try {
+    const data = await shrink(file); x.url = data; if (tk === mine) renderStop();
+    const body = Object.assign(devTok() ? { dev: devTok() } : { key: getKey() }, { api: 'upload', bill: mine.stop.bills[0].bill, data: data });
+    const r = await (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })).json();
+    if (!r.ok) throw new Error(r.err || 'upload');
+    x.id = r.id; x.st = 'ok';
+  } catch (e) { x.st = 'err'; toast('อัปโหลดรูปไม่สำเร็จ ลองใหม่', true); }
+  if (tk === mine && $('modal').classList.contains('show')) renderStop();
+}
+function tkCollect(a) {
+  const s = tk.stop;
+  if (a === 'load') {
+    const short = !s.ticks.length || s.ticks.some((t, i) => tk.got[i] < t.n);
+    if (short && !tk.reason.trim()) return { err: 'ติ๊กไม่ครบ ใส่เหตุผล' };
+    return { p: { q: (s.bills.find(b => b.st === 'แพ็คแล้ว') || s.bills[0]).bill, checks: tk.got.join(','), reason: tk.reason } };
+  }
+  const q = (s.bills.find(b => b.st === 'ขึ้นรถแล้ว') || s.bills[0]).bill;
+  if (a === 'fail') return tk.reason.trim() ? { p: { q: q, reason: tk.reason } } : { err: 'ใส่เหตุผลที่ส่งไม่ได้' };
+  if (tk.pics.some(x => x.st === 'up')) return { err: '⏳ รอรูปอัปโหลดเสร็จก่อน' };
+  const pics = tk.pics.filter(x => x.st === 'ok').map(x => x.id);
+  if (!pics.length) return { err: tk.pics.length ? 'อัปโหลดรูปไม่สำเร็จ ถ่ายใหม่อีกครั้ง' : '📷 ถ่ายรูปตอนส่งถึงก่อน' };
+  const pay = [];
+  for (const b of Object.keys(tk.pay)) {
+    const y = tk.pay[b];
+    if (!y.m) return { err: 'เลือกการจ่ายเงินของบิล ' + shortBill(b) };
+    if ((y.m === 'cash' || y.m === 'transfer') && !(Number(String(y.amt).replace(/[^\d.]/g, '')) > 0)) return { err: 'ใส่ยอดเงินของบิล ' + shortBill(b) };
+    if (y.m === 'old' && !String(y.ref).trim()) return { err: 'ใส่เลขบิลเก่าของบิล ' + shortBill(b) };
+    pay.push({ bill: b, m: y.m, amt: y.amt, ref: y.ref });
+  }
+  const items = tk.ret ? tk.items.filter(i => String(i.t).trim()) : [];
+  if (tk.ret && !items.length) return { err: 'ใส่รายการของคืน หรือแตะ "มีของคืน" อีกครั้งเพื่อยกเลิก' };
+  return { p: { q: q, pics: pics.join(','), pay: JSON.stringify(pay), ret: items.length ? JSON.stringify({ items: items, pics: [] }) : '' } };
+}
+function tkWho(a) {   // รถออก: ไม่ต้องเลือกร้าน
+  if (me()) return tkSubmit(a, me().uid);
+  $('sheet').innerHTML = '<div class="row" style="justify-content:space-between"><h2 style="margin:0">🚚 รถออก</h2><button class="ghost" id="xBtn">✕</button></div>' + tkWhoHtml('🚚 รถออก');
+  $('modal').classList.add('show'); $('xBtn').onclick = closeModal;
+  $('sheet').querySelectorAll('[data-u]').forEach(el => el.onclick = () => tkSubmit(a, el.dataset.u));
+}
+async function tkSubmit(a, uid, force) {
+  if (busy) return toast('กำลังบันทึก… รอสักครู่');
+  let p = { api: 'act', a: a, uid: uid };
+  if (a !== 'depart') { const c = tkCollect(a); if (c.err) return toast(c.err, true); Object.assign(p, c.p); }
+  if (force) p.force = '1';
+  busy = true;
+  try {
+    let r = await api(p);
+    if (!r.ok && r.busy) { toast('⏳ ระบบไม่ว่าง กำลังลองใหม่…'); await new Promise(z => setTimeout(z, 2000)); r = await api(p); }
+    if (!r.ok && r.need === 'force') { busy = false; if (confirm(r.warn)) return tkSubmit(a, uid, true); return; }
+    if (!r.ok) { beep(false); return toast(r.err, true); }
+    store.set('last_truck', uid); beep(true);
+    toast(a === 'load' ? '🚚 ขึ้นรถแล้ว · ' + (tk.stop.cust || '') : a === 'depart' ? '🚚 รถออกแล้ว' : a === 'fail' ? '🚫 บันทึกส่งไม่ได้ · กลับไปรอรอบหน้า' : '✅ ส่งถึงแล้ว · ' + (tk.stop.cust || ''));
+    tk = null; closeModal(); loadTruck();
+  } catch (e) { if (e.message !== 'no url') toast('บันทึกไม่สำเร็จ ลองอีกครั้ง', true); }
+  finally { busy = false; }
+}
+// สแกนบิลรถร้านในแท็บรถ / กดปุ่มขึ้นรถจากการ์ด → เปิดร้านนั้น
+async function goTruck(bill) {
+  if (station !== 'truck') setStation('truck');
+  await loadTruck();
+  const stop = tr && tr.stops.find(s => s.bills.some(b => b.bill === bill));
+  if (stop) openStop(stop); else toast('บิลนี้ไม่อยู่ในรอบรถวันนี้', true);
+}
+
 // ---------- รายการค้าง ----------
 async function loadBoard() {
   try { const r = await api({ api: 'board' }); if (r.ok) { board = r.board; slowMin = r.slow || 15; simple = !!r.simple; renderBoard(); } } catch (e) {}
@@ -572,7 +730,7 @@ function renderBoard() {
   // หน้าร้าน: บิลแพ็คแล้ว รอส่งมอบ (ลูกค้ามารับเองขึ้นก่อน)
   // + บิลรอรับที่จัดเสร็จแล้วแต่ยังไม่เช็ค (ลูกค้ารีบ หน้าร้านเช็คเองได้)
   const waitChk = board.filter(b => b.status === 'จัดเสร็จ' && (b.acts || []).includes('front')).sort((x, y) => (x.picked || 0) - (y.picked || 0));
-  const ready = waitChk.concat(board.filter(b => b.status === 'แพ็คแล้ว').sort((x, y) => ((y.method === 'รับเอง') - (x.method === 'รับเอง')) || (x.packed || 0) - (y.packed || 0)));
+  const ready = waitChk.concat(board.filter(b => b.status === 'แพ็คแล้ว' && (!b.kind || b.kind === 'self')).sort((x, y) => ((y.method === 'รับเอง') - (x.method === 'รับเอง')) || (x.packed || 0) - (y.packed || 0)));
   $('readyBox').style.display = station === 'front' ? 'block' : 'none';
   $('nextBox').style.display = station === 'front' && !locked() ? 'block' : 'none';
   $('ready').innerHTML = ready.length ? ready.map(b => '<button class="tile' + (mins(b.packed) >= 30 ? ' old' : '') + '" data-b="' + esc(b.bill) + '"><b>' + esc(qLabel(b)) + '</b>' +
@@ -603,7 +761,7 @@ $('nextBtn').onclick = () => { current = null; openAction('next'); };
   // v11.0.2: รหัสพนักงานเปลี่ยนรูปแบบ → มือถือส่วนตัวที่จำชื่อแบบเก่าไว้ ให้เลือกชื่อใหม่ 1 ครั้ง
   if (staff.length && myUid() && !me()) store.set('dev', '');
   renderWho(); if (!store.get('dev', '') && staff.length) openDevice();   // ครั้งแรก: ถามว่าเครื่องนี้ของใคร
-  loadBoard(); setInterval(loadBoard, 20000);
+  loadBoard(); setInterval(() => { if (station === 'truck') { if (!$('modal').classList.contains('show')) loadTruck(); } else loadBoard(); }, 20000);
   if (store.get('cam', '') === '1') toggleCam();
   $('manual').focus();
 })();

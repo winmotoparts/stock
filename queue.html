@@ -52,6 +52,7 @@
   .sc .p { font-size:2.5vh; color:#fde68a; font-weight:700; margin-top:.3vh; }
   .sc .w { font-size:2.2vh; color:#cbd5e1; margin-top:.3vh; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .sc.doing { border-left-color:#64748b; } .sc.doing .p { color:#94a3b8; }
+  .sc.load { border-left-color:#3b82f6; } .sc.road { opacity:.7; border-left-color:#6366f1; } .sc.road .p { color:#c7d2fe; }
   .sc.done { opacity:.45; border-left-color:#22c55e; } .sc.done .p { color:#bbf7d0; }
 
   /* ---------- หน้าร้าน ---------- */
@@ -141,7 +142,7 @@ let simple = false, heavyMin = 10, lunch = null, board = [], slowMin = 15, first
 
 function lateInfo(b) {
   if (b.heavy && b.status === 'รอจัด') { const m = mins(b.created); if (m !== null && m >= heavyMin) return { late: true, text: '💪 รอคนยกของหนัก ' + m + ' นาที' }; }
-  const a = b.alert || {}, done = ['แพ็คแล้ว', 'ส่งแล้ว', 'ยกเลิก'].includes(b.status);
+  const a = b.alert || {}, done = ['แพ็คแล้ว', 'ขึ้นรถแล้ว', 'ส่งแล้ว', 'ยกเลิก'].includes(b.status);
   if (a.mode === 'wait') { const m = mins(b.created); return { late: !done && m !== null && m >= a.min, text: done || m === null ? '' : 'รอ ' + m + ' นาที' }; }
   if (a.mode === 'due') return { late: !done && Date.now() >= a.at, soon: !done && Date.now() >= a.at - 30 * 60000, text: done ? '' : 'แพ็คก่อน ' + hm(a.at) };
   return { late: false, text: a.note || '' };
@@ -214,7 +215,7 @@ function detect() {
       if (!first && CALL_TYPES.includes(b.type ? b.type.key : 'other')) announce(b);
     });
   } else {
-    const nowLate = board.filter(b => !['แพ็คแล้ว', 'ส่งแล้ว'].includes(b.status) && lateInfo(b).late);
+    const nowLate = board.filter(b => !['แพ็คแล้ว', 'ขึ้นรถแล้ว', 'ส่งแล้ว'].includes(b.status) && lateInfo(b).late);
     const fresh = nowLate.filter(b => !seenLate[b.bill]);
     nowLate.forEach(b => seenLate[b.bill] = 1);
     if (fresh.length && !first) {
@@ -326,15 +327,16 @@ function renderShip() {
     const by = {};
     mine.filter(b => b.kind === k).forEach(b => { const key = b.cust || b.bill; (by[key] = by[key] || []).push(b); });
     const cards = Object.keys(by).map(key => {
-      const bs = by[key], wait = bs.filter(b => b.status === 'แพ็คแล้ว'), done = bs.filter(b => b.status === 'ส่งแล้ว'), doing = bs.length - wait.length - done.length;
-      const st = doing ? 'doing' : wait.length ? 'wait' : 'done';
+      const bs = by[key], wait = bs.filter(b => b.status === 'แพ็คแล้ว'), done = bs.filter(b => b.status === 'ส่งแล้ว'), load = bs.filter(b => b.status === 'ขึ้นรถแล้ว');
+      const doing = bs.length - wait.length - done.length - load.length;
+      const st = doing ? 'doing' : wait.length ? 'wait' : load.length ? (load.some(b => b.left) ? 'road' : 'load') : 'done';   // v11.10 รถร้าน: ขึ้นรถแล้ว / บนรถ
       const to = (bs.find(b => b.handTo) || {}).handTo || '';
       const pk = bs.map(b => b.pkg).filter(Boolean).join(' + ');
-      return { st: st, at: Math.min.apply(null, bs.map(b => b.created || 0)), html: '<div class="sc ' + st + '"><div class="c">' + (st === 'done' ? '✅ ' : st === 'wait' ? '⏳ ' : '') + esc(custShort(key) || key) + '</div>' +
-        '<div class="p">' + (st === 'doing' ? (bs.some(b => b.status === 'จัดเสร็จ') ? '🔍 รอเช็ค' : '👷 ยังจัดอยู่') + (bs.length > 1 ? ' · ' + bs.length + ' บิล' : '') : esc(pk || (bs.length + ' บิล'))) + '</div>' +
-        (to ? '<div class="w">' + (st === 'done' ? 'ส่งมอบแล้ว → ' : '→ ') + esc(to) + '</div>' : '') + '</div>' };
-    }).sort((x, y) => ({ wait: 0, doing: 1, done: 2 }[x.st] - { wait: 0, doing: 1, done: 2 }[y.st]) || x.at - y.at);
-    const w = cards.filter(c => c.st !== 'done').length; waitAll += cards.filter(c => c.st === 'wait').length; doneAll += cards.length - w;
+      return { st: st, at: Math.min.apply(null, bs.map(b => b.created || 0)), html: '<div class="sc ' + st + '"><div class="c">' + (st === 'done' ? '✅ ' : st === 'wait' ? '⏳ ' : st === 'load' ? '📦 ' : st === 'road' ? '🚚 ' : '') + esc(custShort(key) || key) + '</div>' +
+        '<div class="p">' + (st === 'doing' ? (bs.some(b => b.status === 'จัดเสร็จ') ? '🔍 รอเช็ค' : '👷 ยังจัดอยู่') + (bs.length > 1 ? ' · ' + bs.length + ' บิล' : '') : (st === 'load' ? 'ขึ้นรถแล้ว · ' : st === 'road' ? 'บนรถ · ' : '') + esc(pk || (bs.length + ' บิล'))) + '</div>' +
+        (to && k !== 'truck' ? '<div class="w">' + (st === 'done' ? 'ส่งมอบแล้ว → ' : '→ ') + esc(to) + '</div>' : '') + '</div>' };
+    }).sort((x, y) => ({ wait: 0, doing: 1, load: 2, road: 3, done: 4 }[x.st] - { wait: 0, doing: 1, load: 2, road: 3, done: 4 }[y.st]) || x.at - y.at);
+    const w = cards.filter(c => !['done', 'road'].includes(c.st)).length; waitAll += cards.filter(c => c.st === 'wait').length; doneAll += cards.length - w;
     $('n-' + k).textContent = w;
     if (k === 'truck') $('sub-truck').textContent = TRUCK_DAYS.includes(new Date().getDay()) ? 'รถออก ' + TRUCK_LEAVE : 'วันนี้ไม่มีรถ';
     const el = $('c-' + k);
